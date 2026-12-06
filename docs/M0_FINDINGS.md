@@ -46,7 +46,7 @@ per-account message uniqueness and cascade delete scoped to one account.
 - Loopback redirect (`http://127.0.0.1:<port>`) with PKCE (S256) and `state` validation, handled
   entirely in Rust.
 - Google's "Desktop app" client type still issues a client secret that Google documents as
-  non-confidential. Whether to ship it is a decision for the owner (see OPEN_QUESTIONS.md).
+  non-confidential. Decision: ship it with PKCE + `state` (conditions in OPEN_QUESTIONS.md, section 11).
 - Scope-to-feature matrix to be written in M2 before requesting any scope. Reading message content
   uses restricted Gmail scopes; public distribution may require Google verification/assessment.
 
