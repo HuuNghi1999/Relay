@@ -1,0 +1,12 @@
+dist
+node_modules
+src-tauri/target
+src-tauri/gen
+package-lock.json
+AGENTS.md
+ARCHITECTURE.md
+OPEN_QUESTIONS.md
+PRODUCT.md
+ROADMAP.md
+SECURITY.md
+UI_UX_SPEC.md

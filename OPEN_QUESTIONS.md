@@ -1,0 +1,85 @@
+# OPEN_QUESTIONS.md — Decisions to Confirm
+
+This file separates known requirements from unresolved implementation choices. The coding agent must not silently treat proposals as confirmed product decisions.
+
+## 1. Google OAuth and distribution
+
+- Which Google Cloud project and OAuth consent screen will be used?
+- Which exact Gmail scopes are needed for the MVP?
+- What Google verification/restricted-scope assessment is required before public distribution?
+- Is the first release for personal use, private testing, or public distribution?
+
+## 2. Account limits and All Inboxes
+
+- Is there a maximum number of connected Gmail accounts?
+- Should All Inboxes include every account by default, or only accounts explicitly enabled?
+- What is the default sending account selection rule?
+- Should account-specific categories and labels be shown in the combined view?
+
+## 3. Synchronization
+
+- Confirm initial polling interval and whether it is configurable.
+- Define which folders/labels are synchronized by default.
+- Define initial sync depth and cache retention.
+- Decide whether message bodies are cached automatically or fetched on demand.
+- Decide how to handle Gmail History API invalid/expired history IDs and full resync UX.
+
+## 4. Local encryption and cache
+
+- Choose the SQLite at-rest encryption strategy.
+- Define key storage and recovery behavior.
+- Define whether cache is per-account or shared database with account partitioning.
+- Define cache size limit and eviction policy.
+- Confirm exactly what Clear Cache removes.
+
+## 5. Notifications
+
+- Confirm default notification privacy mode.
+- Confirm whether Mark as read is available on all Windows versions/build configurations.
+- Define grouping/coalescing interval and summary copy.
+- Confirm whether notification sound is on or off by default.
+- Confirm whether notifications are global, per-account, or both (design indicates per-account settings).
+
+## 6. Compose and sending
+
+- Confirm supported rich-text formatting.
+- Confirm signature editor scope.
+- Confirm Undo Send delay options and implementation semantics.
+- Define behavior for uncertain send outcomes (e.g. request timed out after Gmail may have accepted it) to avoid duplicate sends.
+- Confirm attachment size limits and preview formats.
+
+## 7. Offline behavior
+
+- Define which actions can be queued offline.
+- Define conflict resolution for actions changed on another device.
+- Define whether composing offline is supported and how queued drafts are synchronized.
+- Clearly distinguish a locally saved draft from a Gmail-synchronized draft.
+
+## 8. Windows lifecycle and packaging
+
+- Confirm whether close-to-tray is enabled by default.
+- Confirm whether launch at startup is enabled by default (recommended: off until user opts in).
+- Choose installer/update strategy.
+- Investigate code signing and SmartScreen implications.
+- Test Windows 10 and Windows 11 notification behavior in packaged builds.
+
+## 9. Product/UI details
+
+- Confirm final Figma file access and exact design tokens.
+- Confirm minimum supported window dimensions.
+- Confirm final app icon and branding assets.
+- Confirm localization scope (English only initially or Vietnamese/English).
+- Confirm whether the notification center shown in the board is an in-app notification history or only a transient list.
+
+## 10. Performance targets
+
+- Set measurable idle RAM/CPU targets after a baseline build.
+- Set acceptable notification latency under polling.
+- Set acceptable initial sync time for a representative mailbox.
+- Set cache storage target and test mailbox size.
+
+## 11. Added during M0
+
+- Ship Google's "Desktop app" OAuth client secret (documented by Google as non-confidential), or use another approach? AGENTS.md/SECURITY.md forbid a _confidential_ secret in the binary.
+- Does `tauri-plugin-notification` support toast action buttons and click-to-open on Windows 10/11 packaged builds, or is a native WinRT integration needed? (M0 packaged test pending.)
+- Final app icon and tray icon assets (currently the scaffold default).
