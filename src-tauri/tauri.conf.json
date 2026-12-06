@@ -14,8 +14,11 @@
       {
         "label": "main",
         "title": "Relay",
-        "width": 960,
-        "height": 640
+        "width": 1280,
+        "height": 800,
+        "minWidth": 900,
+        "minHeight": 600,
+        "decorations": false
       }
     ],
     "security": {

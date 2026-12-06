@@ -1,0 +1,129 @@
+/*
+ * Design tokens from the Relay design system (Stitch export, relay_design_system.md).
+ * Values are copied verbatim from that document. Light is the baseline; the
+ * resolved theme is applied as data-theme="light|dark" on <html> by ThemeProvider.
+ */
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+
+  --rl-star: #d97706;
+  --rl-success: #15803d;
+  --rl-warning: #b45309;
+  --rl-primary: #004ac6;
+  --rl-on-primary: #ffffff;
+  --rl-primary-container: #2563eb;
+  --rl-on-primary-container: #eeefff;
+  --rl-secondary: #495c95;
+  --rl-on-secondary: #ffffff;
+  --rl-secondary-container: #acbfff;
+  --rl-on-secondary-container: #394c84;
+  --rl-tertiary: #943700;
+  --rl-error: #ba1a1a;
+  --rl-on-error: #ffffff;
+  --rl-error-container: #ffdad6;
+  --rl-on-error-container: #93000a;
+  --rl-background: #faf8ff;
+  --rl-on-background: #191b23;
+  --rl-surface: #faf8ff;
+  --rl-surface-container-lowest: #ffffff;
+  --rl-surface-container-low: #f3f3fe;
+  --rl-surface-container: #ededf9;
+  --rl-surface-container-high: #e7e7f3;
+  --rl-surface-container-highest: #e1e2ed;
+  --rl-on-surface: #191b23;
+  --rl-surface-variant: #dfe1f4;
+  --rl-on-surface-variant: #434655;
+  --rl-outline: #707282;
+  --rl-outline-variant: #c3c6d7;
+  --rl-inverse-surface: #2e3039;
+  --rl-inverse-on-surface: #f0f0fb;
+  --rl-overlay-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --rl-success: #2e8e52;
+  --rl-warning: #bd6725;
+  --rl-primary: #b4c5ff;
+  --rl-on-primary: #002a78;
+  --rl-primary-container: #2563eb;
+  --rl-on-primary-container: #eeefff;
+  --rl-secondary: #b4c5ff;
+  --rl-on-secondary: #182d63;
+  --rl-secondary-container: #33467e;
+  --rl-on-secondary-container: #a4b6f5;
+  --rl-tertiary: #ffb596;
+  --rl-error: #ffb4ab;
+  --rl-on-error: #690005;
+  --rl-error-container: #93000a;
+  --rl-on-error-container: #ffdad6;
+  --rl-background: #11131b;
+  --rl-on-background: #e1e2ed;
+  --rl-surface: #11131b;
+  --rl-surface-container-lowest: #0c0e16;
+  --rl-surface-container-low: #191b23;
+  --rl-surface-container: #1d1f27;
+  --rl-surface-container-high: #282a32;
+  --rl-surface-container-highest: #32343d;
+  --rl-on-surface: #e1e2ed;
+  --rl-surface-variant: #434655;
+  --rl-on-surface-variant: #c3c6d7;
+  --rl-outline: #8d90a0;
+  --rl-outline-variant: #434655;
+  --rl-inverse-surface: #e1e2ed;
+  --rl-inverse-on-surface: #2e3039;
+  --rl-overlay-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+}
+
+/*
+ * Before the theme is applied by script (first paint), follow Windows so a
+ * dark-mode user does not see a light flash. Only the canvas tokens are needed.
+ */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --rl-background: #11131b;
+    --rl-on-background: #e1e2ed;
+  }
+}
+
+:root {
+  /* Spacing: 4px grid */
+  --rl-gutter-2xs: 4px;
+  --rl-gutter-xs: 8px;
+  --rl-gutter-sm: 12px;
+  --rl-gutter-md: 16px;
+  --rl-gutter-lg: 24px;
+  --rl-gutter-xl: 32px;
+
+  /* Shapes */
+  --rl-radius-sm: 4px;
+  --rl-radius: 6px;
+  --rl-radius-md: 8px;
+  --rl-radius-lg: 12px;
+  --rl-radius-full: 9999px;
+
+  /* Layout */
+  --rl-titlebar-height: 36px;
+  --rl-sidebar-width: 232px;
+  --rl-sidebar-width-collapsed: 60px;
+
+  /* Motion */
+  --rl-motion-state: 80ms ease-out;
+  --rl-motion-enter: 160ms cubic-bezier(0.2, 0, 0, 1);
+  --rl-motion-exit: 120ms cubic-bezier(0.3, 0, 1, 1);
+
+  /* Typography families */
+  --rl-font-headline: "Alata", "Segoe UI", system-ui, sans-serif;
+  --rl-font-body: "Instrument Sans", "Segoe UI", system-ui, sans-serif;
+  --rl-font-mono: "Spline Sans Mono", "Cascadia Mono", Consolas, monospace;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --rl-motion-state: 0ms linear;
+    --rl-motion-enter: 0ms linear;
+    --rl-motion-exit: 0ms linear;
+  }
+}

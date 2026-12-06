@@ -1,9 +1,33 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
+import "./design/fonts";
+import "./design/tokens.css";
+import "./design/base.css";
+import "./ui/ui.css";
+import { DEFAULT_SETTINGS, settingsGet } from "./ipc/settings";
+import type { Settings } from "./ipc/settings";
+import { ThemeProvider } from "./theme/ThemeProvider";
 
-ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>,
-);
+/**
+ * Load persisted settings before the first render so the theme is correct on
+ * first paint. If Rust is unreachable (e.g. opened in a plain browser) fall
+ * back to defaults rather than showing nothing.
+ */
+async function start() {
+  let settings: Settings = DEFAULT_SETTINGS;
+  try {
+    settings = await settingsGet();
+  } catch {
+    // Keep defaults; the failure is not user-actionable at startup.
+  }
+  ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
+    <React.StrictMode>
+      <ThemeProvider initial={settings}>
+        <App />
+      </ThemeProvider>
+    </React.StrictMode>,
+  );
+}
+
+void start();

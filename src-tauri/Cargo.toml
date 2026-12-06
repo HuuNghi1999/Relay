@@ -35,3 +35,7 @@ lto = true
 opt-level = 3
 panic = "abort"
 strip = true
+
+# keyring/credential store are exercised only by dev-only spikes until M2 wires them into release code.
+[lints.cargo]
+unused_dependencies = "allow"

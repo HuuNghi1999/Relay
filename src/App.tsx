@@ -1,72 +1,42 @@
-import { useState } from "react";
-import { runSpike, setCloseToTray, type SpikeCommand, type SpikeReport } from "./ipc/spikes";
-import "./styles.css";
+import { lazy, Suspense, useState } from "react";
+import { strings } from "./i18n/strings";
+import { MailView } from "./shell/MailView";
+import { DEFAULT_VIEW } from "./shell/navigation";
+import type { View } from "./shell/navigation";
+import { SettingsView } from "./shell/SettingsView";
+import { Sidebar } from "./shell/Sidebar";
+import { TitleBar } from "./shell/TitleBar";
+import { LoadingState } from "./ui/StateView";
+import "./shell/shell.css";
 
-const SPIKES: ReadonlyArray<{ command: SpikeCommand; label: string }> = [
-  { command: "spike_credential_manager", label: "Credential Manager" },
-  { command: "spike_sqlite", label: "SQLite + FTS5" },
-  { command: "spike_toast", label: "Windows toast" },
-];
+// Compiled out of release bundles: `import.meta.env.DEV` is a build-time constant.
+const Diagnostics = import.meta.env.DEV ? lazy(() => import("./diagnostics/Diagnostics")) : null;
 
-type Outcome = { kind: "report"; report: SpikeReport } | { kind: "error"; message: string };
-
-/** M0 technical-validation harness. Not the product UI (that starts in M1). */
 export default function App() {
-  const [outcomes, setOutcomes] = useState<Partial<Record<SpikeCommand, Outcome>>>({});
-  const [closeToTray, setCloseToTrayState] = useState(true);
-
-  async function run(command: SpikeCommand) {
-    try {
-      const report = await runSpike(command);
-      setOutcomes((o) => ({ ...o, [command]: { kind: "report", report } }));
-    } catch (e) {
-      const message = e instanceof Error ? e.message : String(e);
-      setOutcomes((o) => ({ ...o, [command]: { kind: "error", message } }));
-    }
-  }
-
-  async function toggleCloseToTray(enabled: boolean) {
-    await setCloseToTray(enabled);
-    setCloseToTrayState(enabled);
-  }
+  const [view, setView] = useState<View>(DEFAULT_VIEW);
+  const [collapsed, setCollapsed] = useState(false);
 
   return (
-    <main className="spike">
-      <h1>Relay — M0 validation</h1>
-      <p className="note">Technical spikes with synthetic data only. Not the product UI.</p>
-
-      <section>
-        <h2>Spikes</h2>
-        {SPIKES.map(({ command, label }) => {
-          const outcome = outcomes[command];
-          return (
-            <div className="row" key={command}>
-              <button type="button" onClick={() => void run(command)}>
-                Run: {label}
-              </button>
-              {outcome?.kind === "report" && (
-                <span className={outcome.report.ok ? "ok" : "fail"}>
-                  {outcome.report.ok ? "PASS" : "FAIL"} — {outcome.report.detail}
-                </span>
-              )}
-              {outcome?.kind === "error" && <span className="fail">ERROR — {outcome.message}</span>}
-            </div>
-          );
-        })}
-      </section>
-
-      <section>
-        <h2>Window lifecycle</h2>
-        <label>
-          <input
-            type="checkbox"
-            checked={closeToTray}
-            onChange={(e) => void toggleCloseToTray(e.target.checked)}
-          />{" "}
-          Close button hides to tray (off = close button exits)
-        </label>
-        <p className="note">Use the tray menu &quot;Quit&quot; for a real shutdown.</p>
-      </section>
-    </main>
+    <div className="rl-app">
+      <TitleBar accountLabel={strings.titleBar.noAccount} syncLabel={strings.sync.idle} />
+      <div className={`rl-workspace ${collapsed ? "rl-workspace--collapsed" : ""}`}>
+        <Sidebar
+          view={view}
+          onNavigate={setView}
+          collapsed={collapsed}
+          onToggleCollapsed={() => setCollapsed((c) => !c)}
+          showDiagnostics={Diagnostics !== null}
+        />
+        <main className="rl-main">
+          {view.kind === "mailbox" ? <MailView mailbox={view.id} /> : null}
+          {view.kind === "settings" ? <SettingsView /> : null}
+          {view.kind === "diagnostics" && Diagnostics ? (
+            <Suspense fallback={<LoadingState title={strings.common.loading} />}>
+              <Diagnostics />
+            </Suspense>
+          ) : null}
+        </main>
+      </div>
+    </div>
   );
 }

@@ -5,6 +5,7 @@
 //! implementations arrive in later milestones behind the typed command
 //! boundary described in ARCHITECTURE.md. Spikes only ever use synthetic data.
 
+pub mod commands;
 pub mod db;
 pub mod secret;
 
