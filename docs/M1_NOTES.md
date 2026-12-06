@@ -26,8 +26,9 @@
 
 ## Known limitations and risks
 
-- **Custom title bar** (`decorations: false`): Windows 11 Snap Layouts on the maximize button may not appear.
-  Not yet checked on a Windows 11 machine beyond the shell launching.
+- **Custom title bar** (`decorations: false`): confirmed by the owner on Windows 11 that the Snap Layouts
+  flyout does **not** appear when hovering the maximize button. Accepted: `Win + Z` and dragging to a screen
+  edge still snap the window. Revisit only if it becomes a usability problem.
 - **Diagnostics** (the M0 spike harness) exists only in development. Neither the view nor the `spike_*`
   Rust commands are compiled into release builds (verified: absent from the bundle and the exe).
 - The sidebar account switcher, sync pill and "no account" label are static until M2/M3.
