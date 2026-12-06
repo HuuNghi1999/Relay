@@ -1,5 +1,11 @@
+mod commands;
+mod db;
+mod error;
 mod lifecycle;
+mod settings;
 mod spikes;
+
+use tauri::Manager;
 
 use spikes::SpikeReport;
 use tauri_plugin_notification::NotificationExt;
@@ -7,7 +13,10 @@ use tauri_plugin_notification::NotificationExt;
 /// Spike: Credential Manager round trip with a synthetic secret.
 #[tauri::command]
 fn spike_credential_manager() -> SpikeReport {
-    SpikeReport::from_result("credential-manager", spikes::secret::roundtrip("spike-account"))
+    SpikeReport::from_result(
+        "credential-manager",
+        spikes::secret::roundtrip("spike-account"),
+    )
 }
 
 /// Spike: SQLite migration + FTS5 availability check.
@@ -41,9 +50,19 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
         .manage(lifecycle::LifecycleState::default())
-        .setup(|app| lifecycle::setup_tray(app.handle()))
+        .setup(|app| {
+            let data_dir = app.path().app_data_dir()?;
+            std::fs::create_dir_all(&data_dir)?;
+            let db = db::Db::open(&data_dir.join("relay.db"))?;
+            let initial = tauri::async_runtime::block_on(db.run(|c| settings::load(c)))?;
+            app.manage(db);
+            commands::settings::apply_native_theme(app.handle(), initial.theme);
+            lifecycle::setup_tray(app.handle())
+        })
         .on_window_event(lifecycle::on_window_event)
         .invoke_handler(tauri::generate_handler![
+            commands::settings::settings_get,
+            commands::settings::settings_set_theme,
             spike_credential_manager,
             spike_sqlite,
             spike_toast,

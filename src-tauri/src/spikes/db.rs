@@ -41,7 +41,10 @@ fn run() -> rusqlite::Result<String> {
         return Err(rusqlite::Error::InvalidQuery);
     }
 
-    conn.execute("INSERT INTO accounts (id, google_sub) VALUES (1, 'sub-a')", [])?;
+    conn.execute(
+        "INSERT INTO accounts (id, google_sub) VALUES (1, 'sub-a')",
+        [],
+    )?;
     conn.execute(
         "INSERT INTO messages VALUES (1, 'm1', 'Quarterly security alert')",
         [],
@@ -85,26 +88,40 @@ mod tests {
     fn message_identity_is_scoped_per_account() {
         let mut conn = Connection::open_in_memory().unwrap();
         migrate(&mut conn).unwrap();
-        conn.execute("INSERT INTO accounts (id, google_sub) VALUES (1,'a'),(2,'b')", [])
-            .unwrap();
+        conn.execute(
+            "INSERT INTO accounts (id, google_sub) VALUES (1,'a'),(2,'b')",
+            [],
+        )
+        .unwrap();
         // Same Gmail message id under two accounts is allowed...
         conn.execute("INSERT INTO messages VALUES (1,'m','s'),(2,'m','s')", [])
             .unwrap();
         // ...but not twice within one account.
-        assert!(conn.execute("INSERT INTO messages VALUES (1,'m','s')", []).is_err());
+        assert!(
+            conn.execute("INSERT INTO messages VALUES (1,'m','s')", [])
+                .is_err()
+        );
     }
 
     #[test]
     fn removing_an_account_only_removes_its_own_messages() {
         let mut conn = Connection::open_in_memory().unwrap();
         migrate(&mut conn).unwrap();
-        conn.execute("INSERT INTO accounts (id, google_sub) VALUES (1,'a'),(2,'b')", [])
-            .unwrap();
+        conn.execute(
+            "INSERT INTO accounts (id, google_sub) VALUES (1,'a'),(2,'b')",
+            [],
+        )
+        .unwrap();
         conn.execute("INSERT INTO messages VALUES (1,'m','s'),(2,'m','s')", [])
             .unwrap();
-        conn.execute("DELETE FROM accounts WHERE id = 1", []).unwrap();
+        conn.execute("DELETE FROM accounts WHERE id = 1", [])
+            .unwrap();
         let left: i64 = conn
-            .query_row("SELECT count(*) FROM messages WHERE account_id = 2", [], |r| r.get(0))
+            .query_row(
+                "SELECT count(*) FROM messages WHERE account_id = 2",
+                [],
+                |r| r.get(0),
+            )
             .unwrap();
         assert_eq!(left, 1);
     }

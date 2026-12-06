@@ -21,8 +21,16 @@ pub struct SpikeReport {
 impl SpikeReport {
     pub fn from_result(name: &'static str, result: Result<String, String>) -> Self {
         match result {
-            Ok(detail) => Self { name, ok: true, detail },
-            Err(detail) => Self { name, ok: false, detail },
+            Ok(detail) => Self {
+                name,
+                ok: true,
+                detail,
+            },
+            Err(detail) => Self {
+                name,
+                ok: false,
+                detail,
+            },
         }
     }
 }

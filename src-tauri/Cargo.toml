@@ -25,6 +25,7 @@ tauri-plugin-notification = "2.8.1"
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 keyring-core = "1.1.0"
 windows-native-keyring-store = "1.1.0"
+ts-rs = { version = "12.0.1", features = ["serde-compat"] }
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

@@ -14,7 +14,9 @@ pub struct LifecycleState {
 
 impl Default for LifecycleState {
     fn default() -> Self {
-        Self { close_to_tray: AtomicBool::new(true) }
+        Self {
+            close_to_tray: AtomicBool::new(true),
+        }
     }
 }
 
