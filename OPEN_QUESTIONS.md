@@ -83,3 +83,9 @@ This file separates known requirements from unresolved implementation choices. T
 - **DECIDED (M0):** ship Google's "Desktop app" OAuth client secret together with PKCE (S256) and `state` validation. Google documents this secret as non-confidential, so it does not violate the "no confidential secret in the binary" rule. Conditions: read it from a build-time environment variable (never commit it), never log it, request minimum scopes, validate `state`/PKCE in Rust, and document it as public-by-design. Revisit only if a no-secret client type proves viable for Tauri.
 - Does `tauri-plugin-notification` support toast action buttons and click-to-open on Windows 10/11 packaged builds, or is a native WinRT integration needed? (M0 packaged test pending.)
 - Final app icon and tray icon assets (currently the scaffold default).
+
+## 12. Decided for M2
+
+- **DECIDED:** request `openid`, `userinfo.email`, `userinfo.profile`, and `gmail.modify` at connect time (one consent through M4). See `docs/SCOPES.md`.
+- **DECIDED:** Relay is for personal use and friends. The Google app is published **In production, unverified** (up to 100 users, "unverified app" warning, no 7-day token expiry). Public distribution would require Google verification and an annual security assessment and is not planned.
+- Still open for M2: maximum number of accounts, All Inboxes default membership, default sending account rule, and whether removing an account revokes the token at Google (recommended: yes).
