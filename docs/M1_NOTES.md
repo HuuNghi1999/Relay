@@ -14,6 +14,15 @@
 - **Theme:** Light, Dark, System. Stored in SQLite (never localStorage). Applied as `data-theme` on `<html>`
   before first render; System follows Windows live.
 
+## Acceptance status (ROADMAP.md M1)
+
+| Criterion                                     | Status   | Evidence                                                                                                         |
+| --------------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------- |
+| UI follows the design direction               | Verified | Tokens copied from the design system; real window captured; owner confirmed the packaged app.                    |
+| Theme switching works without restart         | Verified | Owner switched Light/Dark/System in the packaged app; choice persisted across a restart (Quit and relaunch).     |
+| Database migrations run reliably              | Verified | 6 migration tests (fresh, repeat, upgrade, rollback, too-new database, malformed list); real app created the DB. |
+| No credentials or secrets in frontend storage | Verified | Theme lives in SQLite; no `localStorage`/`sessionStorage` use; no tokens exist yet (arrive in M2, Rust only).    |
+
 ## Deviations from the design, and why
 
 | Design                                           | Implemented                   | Reason                                                                                                                                  |
@@ -33,9 +42,8 @@
   Rust commands are compiled into release builds (verified: absent from the bundle and the exe).
 - The sidebar account switcher, sync pill and "no account" label are static until M2/M3.
 - Contrast and keyboard behavior were reviewed informally only; the formal review is M8.
-- Not exercised in the packaged app by hand: clicking the theme radios (the persistence path is covered by
-  Rust tests and the theme/IPC logic by frontend tests; the System-follows-Windows path was checked live
-  in a browser with emulated color scheme).
+- Not tested: Windows 10, and multi-window theme sync (the app has one window; sync is covered by a unit
+  test of the event handler only).
 
 ## Verification run
 
