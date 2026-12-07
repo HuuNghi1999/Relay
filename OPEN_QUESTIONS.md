@@ -110,3 +110,4 @@ This file separates known requirements from unresolved implementation choices. T
 - **DECIDED:** Spam stays its own mailbox and never appears in Inbox. Spam messages get a warning banner, no "Load images", links that cannot be opened (address shown only), and no unread count next to Spam.
 - To check with real accounts: that the Primary tab matches Gmail web, including when tabs are turned off in Gmail.
 - Later (with M3b actions): "Not spam", "Report spam", moving a message to another category.
+- **DECIDED (not built):** read/unread must be clearly distinct in both themes: read rows use muted text, unread rows use full-strength bold text on a lighter row background (a change from the design's bold-and-dot only). Final visuals pending design exploration.
