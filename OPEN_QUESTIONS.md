@@ -111,3 +111,32 @@ This file separates known requirements from unresolved implementation choices. T
 - To check with real accounts: that the Primary tab matches Gmail web, including when tabs are turned off in Gmail.
 - Later (with M3b actions): "Not spam", "Report spam", moving a message to another category.
 - **DECIDED (not built):** read/unread must be clearly distinct in both themes: read rows use muted text, unread rows use full-strength bold text on a lighter row background (a change from the design's bold-and-dot only). Final visuals pending design exploration.
+- **DECIDED (not built):** visuals follow option A for both inbox categories (tab bar under the header) and read/unread (tonal rows, weight and dot). Light theme uses a stronger read-row background (`#E7E7F3`) than first proposed. Values are in `docs/design/relay-ui-options.html` under "Developer values".
+- **DECIDED (not built):** the Inbox layout switch is two text buttons, "By category" and "All in one list", beside Refresh. Category settings are opened from Settings.
+- **DECIDED (not built):** each account gets a colour dot next to its address (list chips, account switcher, reader header, Settings). Colour never replaces the address and avoids the primary, error, warning and success colours. To finalize: the number of colours (three are drawn) and whether the user can change them.
+- Later (with M3b actions): row checkboxes for bulk actions; keyboard shortcuts such as J / K; a "Not spam" button with a short hint in spam messages.
+- **DECIDED:** no "delete all spam" button.
+- **DECIDED:** the theme (Light, Dark, System) is changed only in Settings; no quick toggle in the title bar or elsewhere. It can be revisited if switching often proves inconvenient.
+
+## 15. Extra themes (idea for later, not scheduled)
+
+Not part of any milestone yet. Nothing here changes current behaviour.
+
+Direction discussed:
+- Extra themes in the style of VS Code or Warp: a list of themes where each one is either light or dark. A theme does not need both variants (for example a pink light theme, or several dark themes).
+- Light and Dark are the two basic themes and are always available.
+- A theme that the computer cannot run (for example on an older Windows version) is not given a substitute: the app tells the user it is unavailable there.
+- Theme selection stays in Settings.
+
+Proposed, not yet confirmed:
+- Show an unavailable theme as disabled with a short reason under its name, instead of a banner.
+- "System" lets the user pick one theme for Windows light mode and one for dark mode; the defaults are Light and Dark.
+- If the active theme stops working, fall back to Light or Dark, say so in Settings, and remember the choice.
+- Presets only at first: no custom accent colour and no theme file import.
+- Error, warning, success and star colours, and the white message body, stay the same in every theme.
+- Ship colour-only themes first; a translucent theme later.
+
+To resolve before building:
+- Which themes to offer.
+- Translucent theme: needs approval as an exception to the "no glassmorphism" style; test Mica/Acrylic support and performance on Windows 10 and 11; decide which surfaces may be translucent (suggested: sidebar and title bar only).
+- Contrast must be checked for every theme, including read/unread rows.
