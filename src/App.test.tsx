@@ -3,6 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { installMatchMedia } from "./test/matchMedia";
 
+vi.mock("./ipc/mail", () => ({
+  mailThreadsList: vi.fn(() => Promise.resolve({ threads: [], next: [], failures: [] })),
+  mailInfo: vi.fn(() => Promise.resolve({ inboxUnread: 0, labels: [], failures: [] })),
+}));
 vi.mock("./ipc/accounts", () => ({
   accountsList: vi.fn(() => Promise.resolve({ signInAvailable: false, accounts: [] })),
   onAccountsChanged: vi.fn(() => Promise.resolve(() => undefined)),

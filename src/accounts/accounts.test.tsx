@@ -4,6 +4,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccountsOverview, AccountSummary } from "../ipc/accounts";
 import { installMatchMedia } from "../test/matchMedia";
 
+vi.mock("../ipc/mail", () => ({
+  mailThreadsList: vi.fn(() => Promise.resolve({ threads: [], next: [], failures: [] })),
+  mailInfo: vi.fn(() => Promise.resolve({ inboxUnread: 0, labels: [], failures: [] })),
+}));
 vi.mock("../ipc/accounts", () => ({
   accountsList: vi.fn(),
   accountsConnect: vi.fn(),

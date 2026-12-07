@@ -1,0 +1,154 @@
+import { ArrowLeft, Paperclip } from "lucide-react";
+import { useEffect, useState } from "react";
+import { strings } from "../i18n/strings";
+import { IpcError } from "../ipc/client";
+import { mailOpenLink, mailThreadGet } from "../ipc/mail";
+import type { MailThread } from "../ipc/mail";
+import { Banner } from "../ui/Banner";
+import { Button } from "../ui/Button";
+import { ConfirmDialog } from "../ui/ConfirmDialog";
+import { ErrorState, LoadingState } from "../ui/StateView";
+import { fileSize, fullDate } from "./format";
+import { MessageFrame } from "./MessageFrame";
+
+interface ThreadReaderProps {
+  accountId: number;
+  accountEmail: string;
+  threadId: string;
+  onBack: () => void;
+}
+
+type State =
+  | { status: "loading" }
+  | { status: "failed"; message: string }
+  | { status: "ready"; thread: MailThread };
+
+export function ThreadReader({ accountId, accountEmail, threadId, onBack }: ThreadReaderProps) {
+  const [state, setState] = useState<State>({ status: "loading" });
+  const [images, setImages] = useState<string[]>([]);
+  const [attempt, setAttempt] = useState(0);
+  const [link, setLink] = useState<string | null>(null);
+  const [linkError, setLinkError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    // A fresh copy on open and on retry; opting into images reuses it.
+    mailThreadGet(accountId, threadId, images, images.length === 0)
+      .then((thread) => {
+        if (!cancelled) setState({ status: "ready", thread });
+      })
+      .catch((e: unknown) => {
+        if (cancelled) return;
+        const message = e instanceof IpcError ? e.message : strings.mail.loadFailed;
+        setState({ status: "failed", message });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [accountId, threadId, images, attempt]);
+
+  async function open(url: string) {
+    setLink(null);
+    setLinkError(null);
+    try {
+      await mailOpenLink(url);
+    } catch (e) {
+      setLinkError(e instanceof IpcError ? e.message : strings.mail.linkFailed);
+    }
+  }
+
+  return (
+    <article className="rl-reader">
+      <div className="rl-reader__bar">
+        <Button variant="ghost" icon={<ArrowLeft size={16} />} onClick={onBack}>
+          {strings.mail.back}
+        </Button>
+        <span className="rl-body-sm rl-muted">{accountEmail}</span>
+      </div>
+
+      {linkError ? <Banner tone="error">{linkError}</Banner> : null}
+
+      {state.status === "loading" ? <LoadingState title={strings.mail.loadingThread} /> : null}
+      {state.status === "failed" ? (
+        <ErrorState
+          title={strings.mail.loadFailed}
+          description={state.message}
+          action={
+            <Button
+              onClick={() => {
+                setState({ status: "loading" });
+                setAttempt((a) => a + 1);
+              }}
+            >
+              {strings.common.retry}
+            </Button>
+          }
+        />
+      ) : null}
+
+      {state.status === "ready" ? (
+        <>
+          <h2 className="rl-headline-lg rl-reader__subject">
+            {state.thread.subject || strings.mail.noSubject}
+          </h2>
+          {state.thread.messages.map((m) => {
+            const sender = m.from.name || m.from.email;
+            return (
+              <section key={m.id} className="rl-message" aria-label={strings.mail.from(sender)}>
+                <header className="rl-message__head">
+                  <div>
+                    <span className="rl-title-md">{sender}</span>{" "}
+                    {/* The address is always shown: display names can be faked. */}
+                    <span className="rl-body-sm rl-muted">&lt;{m.from.email}&gt;</span>
+                    <div className="rl-body-sm rl-muted">
+                      {strings.mail.to([...m.to, ...m.cc].map((a) => a.email).join(", "))}
+                    </div>
+                  </div>
+                  <span className="rl-mono-sm rl-muted">{fullDate(m.dateMs)}</span>
+                </header>
+                {m.blockedRemoteImages > 0 ? (
+                  <Banner
+                    action={
+                      <Button onClick={() => setImages((ids) => [...ids, m.id])}>
+                        {strings.mail.loadImages}
+                      </Button>
+                    }
+                  >
+                    {strings.mail.imagesBlocked(m.blockedRemoteImages)}
+                  </Banner>
+                ) : null}
+                <MessageFrame
+                  html={m.html}
+                  allowRemoteImages={images.includes(m.id)}
+                  title={strings.mail.messageBody(sender)}
+                  onLink={setLink}
+                />
+                {m.attachments.length > 0 ? (
+                  <ul className="rl-attachments" aria-label={strings.mail.attachments}>
+                    {m.attachments.map((a, i) => (
+                      <li key={`${a.filename}-${i}`} className="rl-chip">
+                        <Paperclip size={13} aria-hidden="true" /> {a.filename} · {fileSize(a.size)}
+                      </li>
+                    ))}
+                    <li className="rl-body-sm rl-muted">{strings.mail.attachmentsLater}</li>
+                  </ul>
+                ) : null}
+              </section>
+            );
+          })}
+        </>
+      ) : null}
+
+      <ConfirmDialog
+        open={link !== null}
+        title={strings.mail.openLinkTitle}
+        description={link ?? ""}
+        confirmLabel={strings.mail.openLink}
+        onCancel={() => setLink(null)}
+        onConfirm={() => {
+          if (link) void open(link);
+        }}
+      />
+    </article>
+  );
+}

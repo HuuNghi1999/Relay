@@ -1,0 +1,229 @@
+//! Mail service tests against a fake Google with two synthetic accounts.
+
+use std::time::Duration;
+
+use super::*;
+use crate::accounts::repository::{self, NewAccount};
+use crate::db::Db;
+use crate::oauth::client::{OAuthClient, OAuthConfig};
+use crate::oauth::test_server::TestServer;
+use crate::secrets::{MemorySecretStore, SecretStore};
+
+fn thread_json(id: &str, who: &str, date: u64, labels: &str) -> String {
+    format!(
+        r#"{{"id":"{id}","messages":[{{"id":"m-{id}","labelIds":[{labels}],"snippet":"a &amp; b",
+        "internalDate":"{date}","payload":{{"mimeType":"text/html",
+        "headers":[{{"name":"From","value":"{who} <{who}@example.test>"}},{{"name":"Subject","value":"Subject {id}"}}],
+        "body":{{"size":10,"data":"PHA-aGk8L3A-PGltZyBzcmM9Imh0dHBzOi8vdC50ZXN0L3AiPg"}}}}}}]}}"#
+    )
+}
+
+/// Account A answers to token "at-a", B to "at-b". `broken_b` makes B fail.
+fn route(request: &str, broken_b: bool) -> (u16, String) {
+    let line = request.lines().next().unwrap_or_default().to_owned();
+    if line.starts_with("POST /token") {
+        let who = if request.contains("refresh_token=rt-a") {
+            "a"
+        } else {
+            "b"
+        };
+        return (
+            200,
+            format!(r#"{{"access_token":"at-{who}","expires_in":3600}}"#),
+        );
+    }
+    let is_a = request.to_ascii_lowercase().contains("bearer at-a");
+    if !is_a && broken_b {
+        return (403, "{}".into());
+    }
+    let who = if is_a { "a" } else { "b" };
+    if line.contains("/labels/INBOX") {
+        return (200, r#"{"id":"INBOX","threadsUnread":3}"#.into());
+    }
+    if line.contains("/labels") {
+        return (
+            200,
+            r#"{"labels":[{"id":"INBOX","name":"INBOX","type":"system"},{"id":"L2","name":"zeta","type":"user"},{"id":"L1","name":"Alpha","type":"user"}]}"#.into(),
+        );
+    }
+    if line.contains("/threads?") {
+        let next = if is_a && !line.contains("pageToken") {
+            r#","nextPageToken":"a2""#
+        } else {
+            ""
+        };
+        return (200, format!(r#"{{"threads":[{{"id":"{who}1"}}]{next}}}"#));
+    }
+    if line.contains("/threads/a1") {
+        return (200, thread_json("a1", "alice", 1000, r#""INBOX","UNREAD""#));
+    }
+    if line.contains("/threads/b1") {
+        return (200, thread_json("b1", "bob", 2000, r#""INBOX","STARRED""#));
+    }
+    (404, "{}".into())
+}
+
+struct Fixture {
+    mail: Arc<MailService>,
+    server: TestServer,
+    a: i64,
+    b: i64,
+    db: Db,
+}
+
+async fn fixture(broken_b: bool) -> Fixture {
+    let server = TestServer::routed(move |r| route(r, broken_b)).await;
+    let db = Db::open_in_memory().unwrap();
+    let secrets = Arc::new(MemorySecretStore::default());
+    let mut ids = Vec::new();
+    for who in ["a", "b"] {
+        secrets
+            .set(&format!("ref-{who}"), &Secret::new(format!("rt-{who}")))
+            .unwrap();
+        let account = db
+            .run(move |c| {
+                repository::insert(
+                    c,
+                    &NewAccount {
+                        google_sub: format!("sub-{who}"),
+                        email: format!("{who}@example.test"),
+                        display_name: None,
+                        include_in_all_inboxes: true,
+                        credential_ref: format!("ref-{who}"),
+                    },
+                )
+            })
+            .await
+            .unwrap();
+        ids.push(account.id);
+    }
+    let mut config = OAuthConfig::google("cid".into(), None);
+    config.token_url = format!("{}/token", server.base);
+    let accounts = Arc::new(AccountService::new(
+        db.clone(),
+        secrets,
+        Some(OAuthClient::new(config).unwrap()),
+    ));
+    let gmail =
+        GmailClient::with_base(&format!("{}/gmail/", server.base), Duration::from_millis(1))
+            .unwrap();
+    Fixture {
+        mail: Arc::new(MailService::new(accounts, gmail)),
+        server,
+        a: ids[0],
+        b: ids[1],
+        db,
+    }
+}
+
+#[tokio::test]
+async fn all_inboxes_merges_accounts_newest_first_and_says_who_owns_each() {
+    let f = fixture(false).await;
+    let page = f.mail.list(Scope::All, Mailbox::Inbox, None).await.unwrap();
+    let rows: Vec<_> = page
+        .threads
+        .iter()
+        .map(|t| (t.account_id, t.id.as_str()))
+        .collect();
+    assert_eq!(rows, vec![(f.b, "b1"), (f.a, "a1")]);
+    assert!(page.threads[0].starred && !page.threads[0].unread);
+    assert!(page.threads[1].unread);
+    assert_eq!(page.threads[1].senders, vec!["alice"]);
+    assert_eq!(page.threads[1].snippet, "a & b");
+    assert_eq!(
+        page.next,
+        vec![Cursor {
+            account_id: f.a,
+            page_token: "a2".into()
+        }]
+    );
+    assert!(page.failures.is_empty());
+}
+
+#[tokio::test]
+async fn the_next_page_only_asks_accounts_that_have_more() {
+    let f = fixture(false).await;
+    let first = f.mail.list(Scope::All, Mailbox::Inbox, None).await.unwrap();
+    let second = f
+        .mail
+        .list(Scope::All, Mailbox::Inbox, Some(first.next))
+        .await
+        .unwrap();
+    assert!(second.threads.iter().all(|t| t.account_id == f.a));
+    assert!(second.next.is_empty());
+}
+
+#[tokio::test]
+async fn one_failing_account_does_not_hide_the_other() {
+    let f = fixture(true).await;
+    let page = f.mail.list(Scope::All, Mailbox::Inbox, None).await.unwrap();
+    assert_eq!(page.threads.len(), 1);
+    assert_eq!(page.threads[0].account_id, f.a);
+    assert_eq!(page.failures.len(), 1);
+    assert_eq!(page.failures[0].account_id, f.b);
+}
+
+#[tokio::test]
+async fn expired_and_excluded_accounts_are_handled_without_calling_gmail_for_them() {
+    let f = fixture(false).await;
+    let (a, b) = (f.a, f.b);
+    f.db.run(move |c| {
+        repository::set_status(c, a, AccountStatus::AuthRequired)?;
+        repository::set_include_in_all_inboxes(c, b, false)
+    })
+    .await
+    .unwrap();
+    let page = f.mail.list(Scope::All, Mailbox::Inbox, None).await.unwrap();
+    assert!(page.threads.is_empty());
+    assert_eq!(page.failures.len(), 1);
+    assert_eq!(page.failures[0].code, ErrorCode::AuthRequired);
+    assert!(f.server.requests().is_empty());
+}
+
+#[tokio::test]
+async fn opening_a_thread_sanitizes_and_caches_it_per_account() {
+    let f = fixture(false).await;
+    let view = f.mail.thread(f.a, "a1", &[], false).await.unwrap();
+    assert_eq!(view.subject, "Subject a1");
+    assert_eq!(view.messages[0].from.email, "alice@example.test");
+    assert_eq!(view.messages[0].blocked_remote_images, 1);
+    assert!(!view.messages[0].html.contains("t.test"));
+
+    let calls = f.server.requests().len();
+    let shown = f
+        .mail
+        .thread(f.a, "a1", &["m-a1".to_string()], false)
+        .await
+        .unwrap();
+    assert!(shown.messages[0].html.contains("https://t.test/p"));
+    assert_eq!(f.server.requests().len(), calls, "served from memory");
+
+    f.mail.forget(f.a);
+    f.mail.thread(f.a, "a1", &[], false).await.unwrap();
+    assert!(f.server.requests().len() > calls, "refetched after forget");
+}
+
+#[tokio::test]
+async fn labels_are_listed_for_one_account_only() {
+    let f = fixture(false).await;
+    let all = f.mail.info(Scope::All).await.unwrap();
+    assert_eq!(all.inbox_unread, 6);
+    assert!(all.labels.is_empty());
+
+    let one = f.mail.info(Scope::Account(f.a)).await.unwrap();
+    assert_eq!(one.inbox_unread, 3);
+    let names: Vec<_> = one.labels.iter().map(|l| l.name.as_str()).collect();
+    assert_eq!(names, vec!["Alpha", "zeta"]);
+
+    let label_in_all = f
+        .mail
+        .list(Scope::All, Mailbox::Label("L1".into()), None)
+        .await;
+    assert!(label_in_all.is_err());
+    assert!(
+        f.mail
+            .list(Scope::Account(999), Mailbox::Inbox, None)
+            .await
+            .is_err()
+    );
+}

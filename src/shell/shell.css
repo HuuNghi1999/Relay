@@ -335,3 +335,135 @@
   background: var(--rl-surface-container-high);
   color: var(--rl-primary);
 }
+
+/* Mail */
+.rl-main__header--spread {
+  align-items: center;
+  justify-content: space-between;
+}
+.rl-main__scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.rl-threads {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rl-thread {
+  display: grid;
+  grid-template-columns: 44px minmax(120px, 200px) 1fr auto;
+  align-items: center;
+  gap: var(--rl-gutter-sm);
+  width: 100%;
+  min-height: 40px;
+  padding: var(--rl-gutter-xs) var(--rl-gutter-md);
+  border: 0;
+  border-bottom: 1px solid var(--rl-outline-variant);
+  background: transparent;
+  color: var(--rl-on-surface);
+  text-align: left;
+  cursor: pointer;
+}
+.rl-thread:hover {
+  background: var(--rl-surface-container-low);
+}
+.rl-thread__marks {
+  display: flex;
+  align-items: center;
+  gap: var(--rl-gutter-xs);
+}
+.rl-star {
+  color: var(--rl-star);
+  fill: var(--rl-star);
+}
+.rl-star--off {
+  color: var(--rl-outline-variant);
+  fill: none;
+}
+.rl-thread__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--rl-radius-full);
+}
+.rl-thread--unread .rl-thread__dot {
+  background: var(--rl-primary);
+}
+.rl-thread--unread .rl-thread__sender,
+.rl-thread--unread .rl-thread__subject {
+  font-weight: 700;
+}
+.rl-thread__sender,
+.rl-thread__text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rl-thread__date {
+  color: var(--rl-on-surface-variant);
+}
+.rl-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--rl-gutter-2xs);
+  margin-right: var(--rl-gutter-xs);
+  padding: 0 var(--rl-gutter-xs);
+  border: 1px solid var(--rl-outline-variant);
+  border-radius: var(--rl-radius-sm);
+  background: var(--rl-surface-container-low);
+  font: 500 11px/18px var(--rl-font-body);
+}
+.rl-more {
+  display: flex;
+  justify-content: center;
+  padding: var(--rl-gutter-md);
+}
+.rl-reader {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rl-gutter-sm);
+  padding: var(--rl-gutter-md) var(--rl-gutter-lg);
+}
+.rl-reader__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.rl-reader__subject {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.rl-message {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rl-gutter-xs);
+  padding: var(--rl-gutter-sm);
+  border: 1px solid var(--rl-outline-variant);
+  border-radius: var(--rl-radius-md);
+}
+.rl-message__head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--rl-gutter-sm);
+  overflow-wrap: anywhere;
+}
+.rl-message__frame {
+  width: 100%;
+  border: 0;
+  border-radius: var(--rl-radius);
+  background: #ffffff;
+}
+.rl-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--rl-gutter-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rl-dialog__body {
+  overflow-wrap: anywhere;
+  max-height: 40vh;
+  overflow-y: auto;
+}

@@ -1,0 +1,344 @@
+//! `mail_*` commands: typed requests and responses for reading mail.
+
+use std::sync::Arc;
+
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, State};
+use tauri_plugin_opener::OpenerExt;
+use ts_rs::TS;
+
+use crate::error::{AppError, ErrorCode};
+use crate::mail::{self, MailService, parse};
+
+type Service<'a> = State<'a, Arc<MailService>>;
+
+const MAX_ID_LENGTH: usize = 256;
+
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[ts(export)]
+pub enum MailboxRef {
+    Inbox,
+    Starred,
+    Snoozed,
+    Sent,
+    Drafts,
+    Archive,
+    Spam,
+    Trash,
+    Label { id: String },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct MailCursor {
+    #[ts(type = "number")]
+    pub account_id: i64,
+    pub page_token: String,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct MailThreadSummary {
+    #[ts(type = "number")]
+    pub account_id: i64,
+    pub id: String,
+    pub senders: Vec<String>,
+    pub subject: String,
+    pub snippet: String,
+    #[ts(type = "number")]
+    pub date_ms: i64,
+    pub unread: bool,
+    pub starred: bool,
+    pub message_count: u32,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct MailFailure {
+    #[ts(type = "number")]
+    pub account_id: i64,
+    pub code: ErrorCode,
+}
+
+#[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct MailPage {
+    pub threads: Vec<MailThreadSummary>,
+    pub next: Vec<MailCursor>,
+    pub failures: Vec<MailFailure>,
+}
+
+#[derive(Debug, Serialize, TS)]
+#[ts(export)]
+pub struct MailAddress {
+    pub name: String,
+    pub email: String,
+}
+
+#[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct MailAttachment {
+    pub filename: String,
+    pub mime_type: String,
+    #[ts(type = "number")]
+    pub size: u64,
+}
+
+#[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct MailMessage {
+    pub id: String,
+    pub from: MailAddress,
+    pub to: Vec<MailAddress>,
+    pub cc: Vec<MailAddress>,
+    #[ts(type = "number")]
+    pub date_ms: i64,
+    pub unread: bool,
+    /// Already sanitized; still only ever rendered in a sandboxed frame.
+    pub html: String,
+    pub blocked_remote_images: u32,
+    pub attachments: Vec<MailAttachment>,
+}
+
+#[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct MailThread {
+    #[ts(type = "number")]
+    pub account_id: i64,
+    pub id: String,
+    pub subject: String,
+    pub messages: Vec<MailMessage>,
+}
+
+#[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct MailLabel {
+    #[ts(type = "number")]
+    pub account_id: i64,
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct MailInfo {
+    pub inbox_unread: u32,
+    pub labels: Vec<MailLabel>,
+    pub failures: Vec<MailFailure>,
+}
+
+fn valid_id(id: &str) -> Result<(), AppError> {
+    let ok = !id.is_empty()
+        && id.len() <= MAX_ID_LENGTH
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
+    ok.then_some(())
+        .ok_or(AppError::InvalidInput("Invalid mail identifier."))
+}
+
+fn scope(account_id: Option<i64>) -> mail::Scope {
+    account_id.map_or(mail::Scope::All, mail::Scope::Account)
+}
+
+fn mailbox(value: MailboxRef) -> Result<mail::Mailbox, AppError> {
+    Ok(match value {
+        MailboxRef::Inbox => mail::Mailbox::Inbox,
+        MailboxRef::Starred => mail::Mailbox::Starred,
+        MailboxRef::Snoozed => mail::Mailbox::Snoozed,
+        MailboxRef::Sent => mail::Mailbox::Sent,
+        MailboxRef::Drafts => mail::Mailbox::Drafts,
+        MailboxRef::Archive => mail::Mailbox::Archive,
+        MailboxRef::Spam => mail::Mailbox::Spam,
+        MailboxRef::Trash => mail::Mailbox::Trash,
+        MailboxRef::Label { id } => {
+            valid_id(&id)?;
+            mail::Mailbox::Label(id)
+        }
+    })
+}
+
+fn failure(f: mail::Failure) -> MailFailure {
+    MailFailure {
+        account_id: f.account_id,
+        code: f.code,
+    }
+}
+
+fn address(a: parse::Address) -> MailAddress {
+    MailAddress {
+        name: a.name,
+        email: a.email,
+    }
+}
+
+/// `account_id` null means All Inboxes. `cursors` null means the first page.
+#[tauri::command]
+pub async fn mail_threads_list(
+    service: Service<'_>,
+    account_id: Option<i64>,
+    mailbox_ref: MailboxRef,
+    cursors: Option<Vec<MailCursor>>,
+) -> Result<MailPage, AppError> {
+    let cursors = cursors.map(|list| {
+        list.into_iter()
+            .map(|c| mail::Cursor {
+                account_id: c.account_id,
+                page_token: c.page_token,
+            })
+            .collect()
+    });
+    let page = service
+        .inner()
+        .list(scope(account_id), mailbox(mailbox_ref)?, cursors)
+        .await?;
+    Ok(MailPage {
+        threads: page
+            .threads
+            .into_iter()
+            .map(|t| MailThreadSummary {
+                account_id: t.account_id,
+                id: t.id,
+                senders: t.senders,
+                subject: t.subject,
+                snippet: t.snippet,
+                date_ms: t.date_ms,
+                unread: t.unread,
+                starred: t.starred,
+                message_count: t.message_count,
+            })
+            .collect(),
+        next: page
+            .next
+            .into_iter()
+            .map(|c| MailCursor {
+                account_id: c.account_id,
+                page_token: c.page_token,
+            })
+            .collect(),
+        failures: page.failures.into_iter().map(failure).collect(),
+    })
+}
+
+#[tauri::command]
+pub async fn mail_thread_get(
+    service: Service<'_>,
+    account_id: i64,
+    thread_id: String,
+    show_images_for: Vec<String>,
+    refresh: bool,
+) -> Result<MailThread, AppError> {
+    valid_id(&thread_id)?;
+    let view = service
+        .thread(account_id, &thread_id, &show_images_for, refresh)
+        .await?;
+    Ok(MailThread {
+        account_id: view.account_id,
+        id: view.id,
+        subject: view.subject,
+        messages: view
+            .messages
+            .into_iter()
+            .map(|m| MailMessage {
+                id: m.id,
+                from: address(m.from),
+                to: m.to.into_iter().map(address).collect(),
+                cc: m.cc.into_iter().map(address).collect(),
+                date_ms: m.date_ms,
+                unread: m.unread,
+                html: m.html,
+                blocked_remote_images: m.blocked_remote_images,
+                attachments: m
+                    .attachments
+                    .into_iter()
+                    .map(|a| MailAttachment {
+                        filename: a.filename,
+                        mime_type: a.mime_type,
+                        size: a.size,
+                    })
+                    .collect(),
+            })
+            .collect(),
+    })
+}
+
+#[tauri::command]
+pub async fn mail_info(
+    service: Service<'_>,
+    account_id: Option<i64>,
+) -> Result<MailInfo, AppError> {
+    let info = service.info(scope(account_id)).await?;
+    Ok(MailInfo {
+        inbox_unread: info.inbox_unread,
+        labels: info
+            .labels
+            .into_iter()
+            .map(|l| MailLabel {
+                account_id: l.account_id,
+                id: l.id,
+                name: l.name,
+            })
+            .collect(),
+        failures: info.failures.into_iter().map(failure).collect(),
+    })
+}
+
+/// Links from mail may only open web pages or a mail address.
+fn checked_link(url: &str) -> Result<url::Url, AppError> {
+    let parsed = url::Url::parse(url).map_err(|_| AppError::InvalidInput("Invalid link."))?;
+    if matches!(parsed.scheme(), "http" | "https" | "mailto") {
+        Ok(parsed)
+    } else {
+        Err(AppError::InvalidInput(
+            "This kind of link cannot be opened.",
+        ))
+    }
+}
+
+/// Opens a link from a message in the system browser, after the user confirmed it.
+#[tauri::command]
+pub fn mail_open_link(app: AppHandle, url: String) -> Result<(), AppError> {
+    let link = checked_link(&url)?;
+    app.opener()
+        .open_url(link.as_str(), None::<&str>)
+        .map_err(|_| AppError::Internal("could not open the link".into()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_web_and_mail_links_can_be_opened() {
+        assert!(checked_link("https://example.test/a?b=1").is_ok());
+        assert!(checked_link("mailto:a@example.test").is_ok());
+        for bad in [
+            "file:///C:/Windows/System32/calc.exe",
+            "javascript:alert(1)",
+            "data:text/html,x",
+            "ms-settings:privacy",
+            "\\\\server\\share",
+            "not a url",
+        ] {
+            assert!(checked_link(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn identifiers_are_restricted() {
+        assert!(valid_id("18c_ab-9").is_ok());
+        for bad in ["", "../x", "a/b", "a?b", &"x".repeat(300)] {
+            assert!(valid_id(bad).is_err(), "{bad}");
+        }
+    }
+}

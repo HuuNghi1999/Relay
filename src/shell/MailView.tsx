@@ -2,21 +2,22 @@ import { KeyRound, MailX, Search } from "lucide-react";
 import { useAccounts } from "../accounts/AccountsProvider";
 import type { Selection } from "../accounts/selection";
 import { strings } from "../i18n/strings";
-import { Banner } from "../ui/Banner";
+import type { MailboxRef } from "../ipc/mail";
+import { MailboxPane } from "../mail/MailboxPane";
 import { Button } from "../ui/Button";
 import { EmptyState, ErrorState, LoadingState } from "../ui/StateView";
 import { TextInput } from "../ui/TextInput";
-import { mailboxLabel } from "./navigation";
-import type { MailboxId } from "./navigation";
 
-/**
- * Mail area for a mailbox. Mail is not synced until M3, so the content is only
- * ever a truthful account state; there is deliberately no sample mail here.
- */
-export function MailView({ mailbox, selection }: { mailbox: MailboxId; selection: Selection }) {
+/** Mail area: account states that block reading, otherwise the mailbox. */
+interface MailViewProps {
+  mailbox: MailboxRef;
+  title: string;
+  selection: Selection;
+}
+
+export function MailView({ mailbox, title, selection }: MailViewProps) {
   const { phase, accounts, signInAvailable, openConnect, reload } = useAccounts();
   const current = accounts.find((a) => a.id === selection) ?? null;
-  const expired = accounts.find((a) => a.status === "auth_required") ?? null;
 
   function content() {
     if (phase === "loading") return <LoadingState title={strings.common.loading} />;
@@ -58,28 +59,13 @@ export function MailView({ mailbox, selection }: { mailbox: MailboxId; selection
         />
       );
     }
-    return (
-      <>
-        {current === null && expired ? (
-          <Banner
-            action={
-              <Button onClick={() => openConnect(expired.id)}>{strings.mail.reauthenticate}</Button>
-            }
-          >
-            {strings.mail.expiredBody(expired.email)}
-          </Banner>
-        ) : null}
-        <EmptyState
-          icon={<MailX size={20} />}
-          title={strings.mail.notSyncedTitle}
-          description={strings.mail.notSyncedBody}
-        />
-      </>
-    );
+    return null;
   }
 
+  const blocked = content();
+
   return (
-    <section className="rl-main" aria-label={mailboxLabel(mailbox)}>
+    <section className="rl-main" aria-label={title}>
       <div className="rl-main__bar">
         <TextInput
           label={strings.mail.searchPlaceholder}
@@ -90,12 +76,23 @@ export function MailView({ mailbox, selection }: { mailbox: MailboxId; selection
           title={strings.mail.searchDisabled}
         />
       </div>
-      <div className="rl-main__header">
-        <h1 className="rl-headline-md" style={{ margin: 0 }}>
-          {mailboxLabel(mailbox)}
-        </h1>
-      </div>
-      <div className="rl-main__body">{content()}</div>
+      {blocked ? (
+        <>
+          <div className="rl-main__header">
+            <h1 className="rl-headline-md" style={{ margin: 0 }}>
+              {title}
+            </h1>
+          </div>
+          <div className="rl-main__body">{blocked}</div>
+        </>
+      ) : (
+        <MailboxPane
+          key={`${selection}:${JSON.stringify(mailbox)}`}
+          selection={selection}
+          mailbox={mailbox}
+          title={title}
+        />
+      )}
     </section>
   );
 }

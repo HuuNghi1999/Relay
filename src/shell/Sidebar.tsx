@@ -1,6 +1,7 @@
 import { PanelLeft, Pencil, Settings, Wrench } from "lucide-react";
 import { AccountSwitcher } from "../accounts/AccountSwitcher";
 import type { Selection } from "../accounts/selection";
+import type { MailInfo } from "../ipc/mail";
 import { strings } from "../i18n/strings";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
@@ -13,8 +14,8 @@ interface SidebarProps {
   onNavigate: (view: View) => void;
   collapsed: boolean;
   onToggleCollapsed: () => void;
-  /** Real unread counts arrive with Gmail sync (M3); until then none are shown. */
-  unreadCounts?: Partial<Record<string, number>>;
+  /** Unread count, and labels when a single account is selected. */
+  info: MailInfo;
   showDiagnostics: boolean;
   selection: Selection;
   onSelect: (selection: Selection) => void;
@@ -25,7 +26,7 @@ export function Sidebar({
   onNavigate,
   collapsed,
   onToggleCollapsed,
-  unreadCounts = {},
+  info,
   showDiagnostics,
   selection,
   onSelect,
@@ -71,7 +72,7 @@ export function Sidebar({
                 >
                   <Icon size={18} aria-hidden="true" />
                   <span className="rl-navitem__label rl-label-lg">{label}</span>
-                  <Badge count={unreadCounts[id]} />
+                  <Badge count={id === "inbox" ? info.inboxUnread : 0} />
                 </button>
               </li>
             );
@@ -81,7 +82,34 @@ export function Sidebar({
 
       <section className="rl-sidebar__section" aria-label={strings.nav.labels}>
         <h2 className="rl-label-md rl-sidebar__heading">{strings.nav.labels}</h2>
-        <p className="rl-body-sm rl-sidebar__muted">{strings.nav.noLabels}</p>
+        {info.labels.length === 0 ? (
+          <p className="rl-body-sm rl-sidebar__muted">
+            {selection === "all" ? strings.nav.labelsPerAccount : strings.nav.noLabels}
+          </p>
+        ) : (
+          <ul className="rl-sidebar__nav">
+            {info.labels.map((label) => {
+              const target: View = {
+                kind: "label",
+                accountId: label.accountId,
+                id: label.id,
+                name: label.name,
+              };
+              return (
+                <li key={label.id}>
+                  <button
+                    type="button"
+                    className="rl-navitem"
+                    aria-current={sameView(view, target) ? "page" : undefined}
+                    onClick={() => onNavigate(target)}
+                  >
+                    <span className="rl-navitem__label rl-body-md">{label.name}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </section>
 
       <div className="rl-sidebar__spacer" />

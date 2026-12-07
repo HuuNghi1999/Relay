@@ -3,8 +3,9 @@ import { useAccounts } from "./accounts/AccountsProvider";
 import { ConnectDialog } from "./accounts/ConnectDialog";
 import type { Selection } from "./accounts/selection";
 import { strings } from "./i18n/strings";
+import { useMailInfo } from "./mail/useMailInfo";
 import { MailView } from "./shell/MailView";
-import { DEFAULT_VIEW } from "./shell/navigation";
+import { DEFAULT_VIEW, mailboxLabel } from "./shell/navigation";
 import type { View } from "./shell/navigation";
 import { SettingsView } from "./shell/SettingsView";
 import { Sidebar } from "./shell/Sidebar";
@@ -27,6 +28,14 @@ export default function App() {
   const accountLabel =
     accounts.length === 0 ? strings.titleBar.noAccount : (current?.email ?? strings.nav.allInboxes);
 
+  const info = useMailInfo(
+    current?.id ?? null,
+    accounts.some((a) => a.status === "active"),
+    accounts.map((a) => `${a.id}${a.status}${a.includeInAllInboxes}`).join(),
+  );
+  // A label belongs to one account; after switching away, show the inbox.
+  const shown: View = view.kind === "label" && view.accountId !== selection ? DEFAULT_VIEW : view;
+
   return (
     <div className="rl-app">
       <TitleBar
@@ -36,7 +45,8 @@ export default function App() {
       />
       <div className={`rl-workspace ${collapsed ? "rl-workspace--collapsed" : ""}`}>
         <Sidebar
-          view={view}
+          view={shown}
+          info={info}
           onNavigate={setView}
           collapsed={collapsed}
           onToggleCollapsed={() => setCollapsed((c) => !c)}
@@ -45,7 +55,20 @@ export default function App() {
           onSelect={setChosen}
         />
         <main className="rl-main">
-          {view.kind === "mailbox" ? <MailView mailbox={view.id} selection={selection} /> : null}
+          {shown.kind === "mailbox" ? (
+            <MailView
+              mailbox={{ kind: shown.id }}
+              title={mailboxLabel(shown.id)}
+              selection={selection}
+            />
+          ) : null}
+          {shown.kind === "label" ? (
+            <MailView
+              mailbox={{ kind: "label", id: shown.id }}
+              title={shown.name}
+              selection={selection}
+            />
+          ) : null}
           {view.kind === "settings" ? <SettingsView /> : null}
           {view.kind === "diagnostics" && Diagnostics ? (
             <Suspense fallback={<LoadingState title={strings.common.loading} />}>

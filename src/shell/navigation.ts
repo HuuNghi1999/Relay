@@ -6,7 +6,10 @@ export type MailboxId =
   "inbox" | "starred" | "snoozed" | "sent" | "drafts" | "archive" | "spam" | "trash";
 
 export type View =
-  { kind: "mailbox"; id: MailboxId } | { kind: "settings" } | { kind: "diagnostics" };
+  | { kind: "mailbox"; id: MailboxId }
+  | { kind: "label"; accountId: number; id: string; name: string }
+  | { kind: "settings" }
+  | { kind: "diagnostics" };
 
 export const DEFAULT_VIEW: View = { kind: "mailbox", id: "inbox" };
 
@@ -30,7 +33,9 @@ export const MAILBOXES: readonly MailboxEntry[] = [
 
 export function sameView(a: View, b: View): boolean {
   if (a.kind !== b.kind) return false;
-  return a.kind === "mailbox" && b.kind === "mailbox" ? a.id === b.id : true;
+  if (a.kind === "mailbox" && b.kind === "mailbox") return a.id === b.id;
+  if (a.kind === "label" && b.kind === "label") return a.accountId === b.accountId && a.id === b.id;
+  return true;
 }
 
 export function mailboxLabel(id: MailboxId): string {

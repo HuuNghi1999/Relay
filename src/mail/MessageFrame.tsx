@@ -1,0 +1,71 @@
+import { useCallback, useState } from "react";
+import type { SyntheticEvent } from "react";
+
+interface MessageFrameProps {
+  /** HTML already sanitized in Rust. */
+  html: string;
+  allowRemoteImages: boolean;
+  title: string;
+  onLink: (url: string) => void;
+}
+
+/**
+ * Document for the isolated frame. Its own CSP is the second layer behind the
+ * sanitizer: no scripts, no fonts, no frames, no network except images the
+ * user asked for.
+ */
+export function frameDocument(html: string, allowRemoteImages: boolean): string {
+  const images = allowRemoteImages ? "data: https:" : "data:";
+  return (
+    '<!doctype html><html><head><meta charset="utf-8">' +
+    `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src ${images}">` +
+    '<meta name="referrer" content="no-referrer">' +
+    "<style>html,body{margin:0;padding:0}body{padding:12px;background:#fff;color:#191b23;" +
+    "font:14px/1.5 'Segoe UI',sans-serif;overflow-wrap:anywhere}img{max-width:100%;height:auto}" +
+    "table{max-width:100%}</style></head><body>" +
+    html +
+    "</body></html>"
+  );
+}
+
+/**
+ * Renders a message without any privilege: `sandbox` omits `allow-scripts`,
+ * so nothing inside can run or reach Tauri. `allow-same-origin` only lets the
+ * app measure the height and intercept link clicks from outside.
+ */
+export function MessageFrame({ html, allowRemoteImages, title, onLink }: MessageFrameProps) {
+  const [height, setHeight] = useState(120);
+
+  const onLoad = useCallback(
+    (event: SyntheticEvent<HTMLIFrameElement>) => {
+      const doc = event.currentTarget.contentDocument;
+      if (!doc?.body) return;
+      const measure = () => setHeight(Math.ceil(doc.documentElement.scrollHeight));
+      measure();
+      doc.querySelectorAll("img").forEach((img) => img.addEventListener("load", measure));
+      const intercept = (e: Event) => {
+        // Elements belong to the frame's realm, so avoid instanceof checks.
+        const link = (e.target as Element | null)?.closest?.("a[href]");
+        if (!link) return;
+        e.preventDefault();
+        const href = link.getAttribute("href");
+        if (href) onLink(href);
+      };
+      doc.addEventListener("click", intercept);
+      doc.addEventListener("auxclick", intercept);
+    },
+    [onLink],
+  );
+
+  return (
+    <iframe
+      className="rl-message__frame"
+      title={title}
+      sandbox="allow-same-origin"
+      referrerPolicy="no-referrer"
+      srcDoc={frameDocument(html, allowRemoteImages)}
+      style={{ height }}
+      onLoad={onLoad}
+    />
+  );
+}

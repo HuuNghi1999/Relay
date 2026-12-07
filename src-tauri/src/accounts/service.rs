@@ -224,9 +224,13 @@ impl AccountService {
     }
 
     /// A usable access token for one account, refreshing when needed.
-    #[cfg_attr(not(test), allow(dead_code))] // used by Gmail sync in M3
     pub async fn access_token(&self, id: i64) -> Result<Secret, AppError> {
         self.token(id, false).await
+    }
+
+    /// Used when Gmail rejects a cached token.
+    pub async fn refresh_access_token(&self, id: i64) -> Result<Secret, AppError> {
+        self.token(id, true).await
     }
 
     async fn token(&self, id: i64, force_refresh: bool) -> Result<Secret, AppError> {

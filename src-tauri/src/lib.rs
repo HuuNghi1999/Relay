@@ -2,7 +2,9 @@ mod accounts;
 mod commands;
 mod db;
 mod error;
+mod gmail;
 mod lifecycle;
+mod mail;
 mod oauth;
 mod secrets;
 mod settings;
@@ -15,6 +17,8 @@ use std::sync::Arc;
 use tauri::Manager;
 
 use accounts::service::AccountService;
+use gmail::GmailClient;
+use mail::MailService;
 use oauth::client::{OAuthClient, OAuthConfig};
 use secrets::CredentialManager;
 
@@ -41,6 +45,10 @@ pub fn run() {
                 oauth,
             ));
             app.manage(Arc::clone(&accounts));
+            app.manage(Arc::new(MailService::new(
+                Arc::clone(&accounts),
+                GmailClient::new()?,
+            )));
             // Surface expired or revoked consent soon after launch.
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
@@ -64,6 +72,10 @@ pub fn run() {
         commands::accounts::accounts_set_default_sender,
         commands::accounts::accounts_set_include_in_all_inboxes,
         commands::accounts::accounts_verify,
+        commands::mail::mail_threads_list,
+        commands::mail::mail_thread_get,
+        commands::mail::mail_info,
+        commands::mail::mail_open_link,
         commands::settings::settings_get,
         commands::settings::settings_set_theme,
         spikes::commands::spike_credential_manager,
@@ -81,6 +93,10 @@ pub fn run() {
         commands::accounts::accounts_set_default_sender,
         commands::accounts::accounts_set_include_in_all_inboxes,
         commands::accounts::accounts_verify,
+        commands::mail::mail_threads_list,
+        commands::mail::mail_thread_get,
+        commands::mail::mail_info,
+        commands::mail::mail_open_link,
         commands::settings::settings_get,
         commands::settings::settings_set_theme,
     ]);

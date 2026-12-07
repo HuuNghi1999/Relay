@@ -11,6 +11,7 @@ use ts_rs::TS;
 use crate::accounts::repository::{Account, AccountStatus};
 use crate::accounts::service::AccountService;
 use crate::error::AppError;
+use crate::mail::MailService;
 
 pub const ACCOUNTS_CHANGED_EVENT: &str = "accounts://changed";
 
@@ -131,9 +132,11 @@ pub fn accounts_cancel_connect(service: Service<'_>) {
 pub async fn accounts_remove(
     app: AppHandle,
     service: Service<'_>,
+    mail: State<'_, Arc<MailService>>,
     account_id: i64,
 ) -> Result<RemovalResult, AppError> {
     let removal = service.remove(account_id).await?;
+    mail.forget(account_id);
     emit_changed(&app, &service).await?;
     Ok(RemovalResult {
         revoked_at_google: removal.revoked_at_google,
