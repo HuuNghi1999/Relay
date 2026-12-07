@@ -27,6 +27,6 @@ redirect must say this plainly.
 ## Consequences (decided)
 
 - Restricted scope: public distribution would need Google verification and an annual security assessment
-  (CASA). Not pursued. Relay is for personal use and friends, published "In production" **unverified**, with
-  Google's cap of 100 users and the "unverified app" warning. See OPEN_QUESTIONS.md.
+  (CASA). Not pursued. Relay is mainly for personal use and the Google app stays in **Testing** status:
+  listed test users only, refresh tokens expire after 7 days. See OPEN_QUESTIONS.md.
 - Tokens never leave the device. There is no Relay server.

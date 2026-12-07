@@ -8,7 +8,7 @@ intent. Reference: [Manage App Audience](https://support.google.com/cloud/answer
 [OAuth app state overview](https://developers.google.com/identity/protocols/oauth2/production-readiness/overview).
 
 Decisions this guide follows (see OPEN_QUESTIONS.md): scopes `openid`, `userinfo.email`,
-`userinfo.profile`, `gmail.modify`; personal use; app published **In production, unverified**.
+`userinfo.profile`, `gmail.modify`; personal use; app kept in **Testing** status.
 
 ## 1. Create the project
 
@@ -36,18 +36,17 @@ Decisions this guide follows (see OPEN_QUESTIONS.md): scopes `openid`, `userinfo
    - `https://www.googleapis.com/auth/gmail.modify`
 3. **Update**, then **Save**. Do not add any other scope.
 
-## 5. Publish (avoids the 7-day token expiry)
+## 5. Stay in Testing and add test users
 
-In **Testing** status, refresh tokens expire after 7 days and only listed test users can sign in. For personal
-use, move the app to production:
+1. **Audience → Publishing status** should read **Testing**.
+2. **Audience → Test users → Add users**: add every Gmail address you will connect.
 
-1. **Audience → Publishing status → Publish app**, and confirm.
-2. Google may suggest verification because `gmail.modify` is restricted. **Skip it.** The app stays
-   unverified: up to 100 users, and everyone sees an "unverified app" warning at sign-in
-   (click **Advanced → Go to Relay (unsafe)**). That warning is expected for your own app.
+In Testing status only those addresses can sign in, and refresh tokens expire after 7 days, so expect to
+reconnect each account weekly.
 
-If you would rather keep **Testing**: add every Gmail address you will connect under **Audience → Test users**,
-and expect to reconnect each account weekly.
+Optional, later: publishing removes the 7-day expiry (the app stays unverified, capped at 100 users, with an
+"unverified app" warning). Google requires a real homepage URL and privacy policy URL before it allows this.
+No code change is needed to switch.
 
 ## 6. Create the OAuth client
 
