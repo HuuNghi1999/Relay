@@ -2,4 +2,5 @@
 //! (`settings_*`, later `accounts_*`, `mail_*`, ...). Commands validate input,
 //! delegate to repositories/services, and return `AppError` on failure.
 
+pub mod accounts;
 pub mod settings;

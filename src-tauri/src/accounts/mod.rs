@@ -1,3 +1,4 @@
-//! Gmail accounts: persistence now; the connect/remove service follows.
+//! Gmail accounts: persistence and the connect/reconnect/remove service.
 
 pub mod repository;
+pub mod service;

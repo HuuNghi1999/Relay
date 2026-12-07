@@ -33,6 +33,7 @@ getrandom = "0.4.4"
 url = "2.5.9"
 zeroize = "1.9.2"
 tokio = { version = "1.54.1", features = ["net", "io-util", "time", "sync", "rt", "macros"] }
+tauri-plugin-opener = "2.7.3"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

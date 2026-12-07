@@ -1,6 +1,7 @@
-import { ChevronsUpDown, PanelLeft, Pencil, Settings, Wrench } from "lucide-react";
+import { PanelLeft, Pencil, Settings, Wrench } from "lucide-react";
+import { AccountSwitcher } from "../accounts/AccountSwitcher";
+import type { Selection } from "../accounts/selection";
 import { strings } from "../i18n/strings";
-import { Avatar } from "../ui/Avatar";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { IconButton } from "../ui/IconButton";
@@ -15,6 +16,8 @@ interface SidebarProps {
   /** Real unread counts arrive with Gmail sync (M3); until then none are shown. */
   unreadCounts?: Partial<Record<string, number>>;
   showDiagnostics: boolean;
+  selection: Selection;
+  onSelect: (selection: Selection) => void;
 }
 
 export function Sidebar({
@@ -24,6 +27,8 @@ export function Sidebar({
   onToggleCollapsed,
   unreadCounts = {},
   showDiagnostics,
+  selection,
+  onSelect,
 }: SidebarProps) {
   const settingsView: View = { kind: "settings" };
   const diagnosticsView: View = { kind: "diagnostics" };
@@ -81,11 +86,7 @@ export function Sidebar({
 
       <div className="rl-sidebar__spacer" />
 
-      <div className="rl-account" aria-label={strings.nav.accountSwitcher}>
-        <Avatar name="?" />
-        <span className="rl-account__text rl-body-sm">{strings.nav.accountSwitcher}</span>
-        <ChevronsUpDown size={14} aria-hidden="true" />
-      </div>
+      <AccountSwitcher selection={selection} onSelect={onSelect} />
 
       <ul className="rl-sidebar__nav">
         {showDiagnostics ? (

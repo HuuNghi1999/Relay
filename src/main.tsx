@@ -1,5 +1,6 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
+import { AccountsProvider } from "./accounts/AccountsProvider";
 import App from "./App";
 import "./design/fonts";
 import "./design/tokens.css";
@@ -24,7 +25,9 @@ async function start() {
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     <React.StrictMode>
       <ThemeProvider initial={settings}>
-        <App />
+        <AccountsProvider>
+          <App />
+        </AccountsProvider>
       </ThemeProvider>
     </React.StrictMode>,
   );

@@ -59,16 +59,16 @@ Still, **do not paste it into chat, issues, or commits.**
 
 ## 7. Give the values to the build (never commit them)
 
-Relay reads them from environment variables at build time. In PowerShell, in the same window you build from:
+Put them once in `src-tauri/.env.local` (git-ignored):
 
-```powershell
-$env:RELAY_GOOGLE_CLIENT_ID = "<your client id>"
-$env:RELAY_GOOGLE_CLIENT_SECRET = "<your client secret>"
-npm run tauri build
+```
+RELAY_GOOGLE_CLIENT_ID=<your client id>
+RELAY_GOOGLE_CLIENT_SECRET=<your client secret>
 ```
 
-(`npm run tauri dev` works the same way.) If either variable is missing, Relay must show a clear
-"Google sign-in is not configured" message instead of failing silently. This is implemented in M2.
+Every later `npm run tauri build` or `npm run tauri dev` reads the file. Real environment variables with the
+same names take precedence. If the client ID is missing, Relay says "Google sign-in is not configured".
+The values end up inside the built executable, which is expected for a desktop OAuth client.
 
 ## 8. Account hygiene while testing
 

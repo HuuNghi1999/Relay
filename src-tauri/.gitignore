@@ -6,3 +6,6 @@
 # will have schema files for capabilities auto-completion
 /gen/schemas
 /bindings/
+
+# Local Google OAuth client values; never commit.
+.env.local

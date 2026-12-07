@@ -13,19 +13,28 @@ export class IpcError extends Error {
   }
 }
 
-const ERROR_CODES: ReadonlySet<string> = new Set<ErrorCode>([
-  "auth_required",
-  "network_unavailable",
-  "gmail_api",
-  "sync_cursor_invalid",
-  "storage",
-  "send_failed",
-  "draft_save_failed",
-  "attachment_transfer",
-  "notification_unavailable",
-  "invalid_input",
-  "internal",
-]);
+// A Record so the compiler fails when Rust adds a code that is missing here.
+const KNOWN_CODES: Record<ErrorCode, true> = {
+  auth_required: true,
+  network_unavailable: true,
+  gmail_api: true,
+  sync_cursor_invalid: true,
+  storage: true,
+  send_failed: true,
+  draft_save_failed: true,
+  attachment_transfer: true,
+  notification_unavailable: true,
+  invalid_input: true,
+  internal: true,
+  cancelled: true,
+  connect_in_progress: true,
+  sign_in_not_configured: true,
+  sign_in_timeout: true,
+  access_denied: true,
+  missing_scope: true,
+  wrong_account: true,
+};
+const ERROR_CODES: ReadonlySet<string> = new Set(Object.keys(KNOWN_CODES));
 
 export function isAppErrorPayload(value: unknown): value is AppErrorPayload {
   if (typeof value !== "object" || value === null) return false;

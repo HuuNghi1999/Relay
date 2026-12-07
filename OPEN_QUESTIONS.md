@@ -88,4 +88,7 @@ This file separates known requirements from unresolved implementation choices. T
 
 - **DECIDED:** request `openid`, `userinfo.email`, `userinfo.profile`, and `gmail.modify` at connect time (one consent through M4). See `docs/SCOPES.md`.
 - **DECIDED (revised):** Relay is mainly for personal use. The Google app stays in **Testing** status for now, because publishing requires a homepage URL and a privacy policy URL that do not exist yet. Consequences: only listed test users can sign in, and refresh tokens **expire after 7 days**, so each account must be reconnected weekly. Switching to production later needs no code change. Public distribution would require Google verification and an annual security assessment and is not planned.
-- Still open for M2: maximum number of accounts, All Inboxes default membership, default sending account rule, and whether removing an account revokes the token at Google (recommended: yes).
+- **DECIDED:** no hard limit on connected accounts.
+- **DECIDED:** a newly connected account is included in All Inboxes by default (can be turned off per account).
+- **DECIDED:** the first connected account is the default sender; changeable; if removed, the earliest remaining account takes over. Replies always use the account that owns the conversation.
+- **DECIDED:** removing an account revokes its token at Google. If revocation fails (offline), local data is still removed and the user is told to remove access manually.

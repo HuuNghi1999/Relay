@@ -24,11 +24,17 @@ pub enum ErrorCode {
     NotificationUnavailable,
     InvalidInput,
     Internal,
+    Cancelled,
+    ConnectInProgress,
+    SignInNotConfigured,
+    SignInTimeout,
+    AccessDenied,
+    MissingScope,
+    WrongAccount,
 }
 
 /// Error type returned by Tauri commands.
 #[derive(Debug)]
-#[allow(dead_code)] // InvalidInput is used once commands take free-form input.
 pub enum AppError {
     /// Local storage (SQLite) failure. The detail is for developers only.
     Storage(String),
@@ -36,6 +42,18 @@ pub enum AppError {
     InvalidInput(&'static str),
     /// Anything unexpected (e.g. a background task panicked).
     Internal(String),
+    /// The account's consent expired or was revoked.
+    AuthRequired,
+    Network,
+    /// Google answered with an error. Detail holds status/error code only.
+    Google(String),
+    Cancelled,
+    ConnectInProgress,
+    SignInNotConfigured,
+    SignInTimeout,
+    AccessDenied,
+    MissingScope,
+    WrongAccount,
 }
 
 impl AppError {
@@ -44,6 +62,16 @@ impl AppError {
             AppError::Storage(_) => ErrorCode::Storage,
             AppError::InvalidInput(_) => ErrorCode::InvalidInput,
             AppError::Internal(_) => ErrorCode::Internal,
+            AppError::AuthRequired => ErrorCode::AuthRequired,
+            AppError::Network => ErrorCode::NetworkUnavailable,
+            AppError::Google(_) => ErrorCode::GmailApi,
+            AppError::Cancelled => ErrorCode::Cancelled,
+            AppError::ConnectInProgress => ErrorCode::ConnectInProgress,
+            AppError::SignInNotConfigured => ErrorCode::SignInNotConfigured,
+            AppError::SignInTimeout => ErrorCode::SignInTimeout,
+            AppError::AccessDenied => ErrorCode::AccessDenied,
+            AppError::MissingScope => ErrorCode::MissingScope,
+            AppError::WrongAccount => ErrorCode::WrongAccount,
         }
     }
 
@@ -53,14 +81,29 @@ impl AppError {
             AppError::Storage(_) => "Could not read or write local data.",
             AppError::InvalidInput(reason) => reason,
             AppError::Internal(_) => "Something went wrong.",
+            AppError::AuthRequired => "Sign in again to resume this account.",
+            AppError::Network => "Could not reach Google. Check your connection.",
+            AppError::Google(_) => "Google returned an error. Try again.",
+            AppError::Cancelled => "Sign-in was cancelled.",
+            AppError::ConnectInProgress => "Another sign-in is already in progress.",
+            AppError::SignInNotConfigured => "Google sign-in is not configured in this build.",
+            AppError::SignInTimeout => "Sign-in timed out. Try again.",
+            AppError::AccessDenied => "Access was not granted at Google.",
+            AppError::MissingScope => {
+                "Relay needs the Gmail permission. Sign in again and leave it ticked."
+            }
+            AppError::WrongAccount => {
+                "That is a different Google account. Sign in with the same one."
+            }
         }
     }
 
     /// Developer-facing detail; keep it out of UI payloads.
     pub fn detail(&self) -> &str {
         match self {
-            AppError::Storage(d) | AppError::Internal(d) => d,
+            AppError::Storage(d) | AppError::Internal(d) | AppError::Google(d) => d,
             AppError::InvalidInput(r) => r,
+            other => other.safe_message(),
         }
     }
 }
@@ -76,6 +119,27 @@ impl std::error::Error for AppError {}
 impl From<rusqlite::Error> for AppError {
     fn from(e: rusqlite::Error) -> Self {
         AppError::Storage(e.to_string())
+    }
+}
+
+impl From<crate::secrets::SecretError> for AppError {
+    fn from(e: crate::secrets::SecretError) -> Self {
+        AppError::Storage(e.to_string())
+    }
+}
+
+impl From<crate::oauth::OAuthError> for AppError {
+    fn from(e: crate::oauth::OAuthError) -> Self {
+        use crate::oauth::OAuthError as O;
+        match e {
+            O::Denied => AppError::AccessDenied,
+            O::Timeout => AppError::SignInTimeout,
+            O::InvalidGrant => AppError::AuthRequired,
+            O::MissingScope => AppError::MissingScope,
+            O::Network => AppError::Network,
+            O::Server { .. } | O::BadResponse => AppError::Google(e.to_string()),
+            O::Local(detail) => AppError::Internal(detail),
+        }
     }
 }
 
