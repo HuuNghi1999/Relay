@@ -307,8 +307,12 @@
   text-align: left;
 }
 .rl-account__text {
+  display: flex;
   flex: 1;
+  flex-direction: column;
   min-width: 0;
+}
+.rl-account__line {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

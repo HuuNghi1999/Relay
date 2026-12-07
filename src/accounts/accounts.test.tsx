@@ -118,6 +118,15 @@ describe("connecting", () => {
 });
 
 describe("multiple accounts", () => {
+  it("shows how many accounts are connected without opening anything", async () => {
+    given([account(1), account(2)]);
+    renderApp();
+    const switcher = await screen.findByRole("button", {
+      name: "Switch Gmail account: All Inboxes",
+    });
+    expect(switcher).toHaveTextContent("2 accounts");
+  });
+
   it("shows which account is active and can switch", async () => {
     given([account(1), account(2)]);
     renderApp();

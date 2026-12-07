@@ -17,12 +17,12 @@ Google client credentials are read at **build time** from `RELAY_GOOGLE_CLIENT_I
 
 ## Acceptance status (ROADMAP.md M2)
 
-| Criterion                                       | Status               | Evidence / gap                                                                                |
-| ----------------------------------------------- | -------------------- | --------------------------------------------------------------------------------------------- |
-| Two or more accounts can be connected           | Automated only       | Service test connects two against a local fake of Google. **Not yet tried with real Google.** |
-| No plaintext tokens in SQLite or frontend       | Verified (automated) | Test dumps the table and finds no token; the frontend receives summaries only.                |
-| Disconnecting one account leaves the others     | Automated only       | Service and UI tests. **Not yet tried with real accounts.**                                   |
-| Expired/revoked consent isolated to one account | Automated only       | `invalid_grant` marks only that account. **Not yet tried by revoking at Google.**             |
+| Criterion                                       | Status               | Evidence / gap                                                                                                                                  |
+| ----------------------------------------------- | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Two or more accounts can be connected           | Verified             | Two real Google accounts connected by the owner; both still present after Quit and relaunch (database, Credential Manager, and window checked). |
+| No plaintext tokens in SQLite or frontend       | Verified (automated) | Test dumps the table and finds no token; the frontend receives summaries only.                                                                  |
+| Disconnecting one account leaves the others     | Automated only       | Service and UI tests. **Not yet tried with real accounts.**                                                                                     |
+| Expired/revoked consent isolated to one account | Automated only       | `invalid_grant` marks only that account. **Not yet tried by revoking at Google.**                                                               |
 
 ## Manual checks still needed
 

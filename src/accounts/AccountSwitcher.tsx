@@ -1,4 +1,4 @@
-import { ChevronsUpDown, Plus } from "lucide-react";
+import { ChevronsUpDown, Plus, Users } from "lucide-react";
 import { useState } from "react";
 import { strings } from "../i18n/strings";
 import { Avatar } from "../ui/Avatar";
@@ -84,8 +84,21 @@ export function AccountSwitcher({ selection, onSelect }: AccountSwitcherProps) {
         aria-label={`${strings.nav.switchAccount}: ${label}`}
         onClick={() => setOpen((v) => !v)}
       >
-        <Avatar name={current ? (current.displayName ?? current.email) : "?"} />
-        <span className="rl-account__text rl-body-sm">{label}</span>
+        {current === null && accounts.length > 0 ? (
+          <span className="rl-avatar" aria-hidden="true">
+            <Users size={14} />
+          </span>
+        ) : (
+          <Avatar name={current ? (current.displayName ?? current.email) : "?"} />
+        )}
+        <span className="rl-account__text">
+          <span className="rl-account__line rl-label-md">{label}</span>
+          {current === null && accounts.length > 0 ? (
+            <span className="rl-account__line rl-body-sm rl-muted">
+              {strings.nav.accountCount(accounts.length)}
+            </span>
+          ) : null}
+        </span>
         <ChevronsUpDown size={14} aria-hidden="true" />
       </button>
     </div>

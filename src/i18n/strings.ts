@@ -37,6 +37,7 @@ export const strings = {
     accountSwitcher: "No account connected",
     switchAccount: "Switch Gmail account",
     allInboxes: "All Inboxes",
+    accountCount: (n: number) => (n === 1 ? "1 account" : `${n} accounts`),
   },
   mail: {
     searchPlaceholder: "Search mail, senders, or labels…",
