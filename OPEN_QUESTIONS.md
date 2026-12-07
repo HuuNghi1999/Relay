@@ -92,3 +92,11 @@ This file separates known requirements from unresolved implementation choices. T
 - **DECIDED:** a newly connected account is included in All Inboxes by default (can be turned off per account).
 - **DECIDED:** the first connected account is the default sender; changeable; if removed, the earliest remaining account takes over. Replies always use the account that owns the conversation.
 - **DECIDED:** removing an account revokes its token at Google. If revocation fails (offline), local data is still removed and the user is told to remove access manually.
+
+## 13. Decided for M3
+
+- **DECIDED:** mail data is cached **in memory only**; nothing from messages is written to disk. At-rest encryption is chosen before any persistent mail cache (local search, offline reading).
+- **DECIDED:** show sanitized HTML in an isolated context with **remote images blocked by default** (per-message opt-in); links show their real address before opening. Safe rendering moves from M7 into M3.
+- **DECIDED:** opening an unread conversation marks it read in Gmail (delivered with the actions, M3b).
+- **DECIDED:** refresh on launch, on mailbox/account change, and by button. No periodic fetching until M6.
+- M3 is delivered in two stages: M3a (read) and M3b (actions).
