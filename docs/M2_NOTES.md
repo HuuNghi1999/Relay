@@ -17,23 +17,18 @@ Google client credentials are read at **build time** from `RELAY_GOOGLE_CLIENT_I
 
 ## Acceptance status (ROADMAP.md M2)
 
-| Criterion                                       | Status               | Evidence / gap                                                                                                                                  |
-| ----------------------------------------------- | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| Two or more accounts can be connected           | Verified             | Two real Google accounts connected by the owner; both still present after Quit and relaunch (database, Credential Manager, and window checked). |
-| No plaintext tokens in SQLite or frontend       | Verified (automated) | Test dumps the table and finds no token; the frontend receives summaries only.                                                                  |
-| Disconnecting one account leaves the others     | Automated only       | Service and UI tests. **Not yet tried with real accounts.**                                                                                     |
-| Expired/revoked consent isolated to one account | Automated only       | `invalid_grant` marks only that account. **Not yet tried by revoking at Google.**                                                               |
+| Criterion                                       | Status                  | Evidence / gap                                                                                                                                  |
+| ----------------------------------------------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Two or more accounts can be connected           | Verified                | Two real Google accounts connected by the owner; both still present after Quit and relaunch (database, Credential Manager, and window checked). |
+| No plaintext tokens in SQLite or frontend       | Verified (automated)    | Test dumps the table and finds no token; the frontend receives summaries only.                                                                  |
+| Disconnecting one account leaves the others     | Verified                | Owner removed one real account and connected again. Database shows account 1 untouched, id 2 gone, new id 3, and two credentials.               |
+| Expired/revoked consent isolated to one account | Verified (owner report) | Owner revoked access at Google, used Check connection and Reconnect, and reported correct behavior. Not independently observed.                 |
 
-## Manual checks still needed
+## Not yet exercised by hand
 
-1. Build with the credentials, connect two test users, confirm both show "Connected".
-2. Remove one; the other stays, and Relay disappears from that account's Google permissions page.
-3. Remove Relay's access for the other at myaccount.google.com/permissions, press "Check connection";
-   only that account shows "Auth expired"; reconnect it.
-4. Quit and relaunch: accounts are still there.
-5. Untick the Gmail permission on Google's consent screen: Relay refuses and explains.
-
-Unknown until tried: whether Google requires the client secret alongside PKCE for this desktop client.
+- Unticking the Gmail permission was hit once by the owner; the exact message shown was not recorded.
+- Offline removal (revocation failing) and sign-in cancel/timeout are covered by automated tests only.
+- Google accepted the desktop client with secret plus PKCE; whether the secret is strictly required was not tested.
 
 ## Notes and limitations
 
