@@ -1,7 +1,14 @@
+// Wired in by the account service (M2 step E); remove these allows then.
+#[allow(dead_code)]
+mod accounts;
 mod commands;
 mod db;
 mod error;
 mod lifecycle;
+#[allow(dead_code)]
+mod oauth;
+#[allow(dead_code)]
+mod secrets;
 mod settings;
 // M0 spikes are development-only: neither the module nor its commands exist in release builds.
 #[cfg(debug_assertions)]

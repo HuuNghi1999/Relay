@@ -30,6 +30,9 @@ fn entry(user: &str) -> Result<Entry, String> {
 /// Writes, reads back, and deletes a synthetic secret. Returns a short
 /// description of what happened; never echoes the secret.
 pub fn roundtrip(user: &str) -> Result<String, String> {
+    let _guard = crate::secrets::CREDENTIAL_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     ensure_store()?;
     let secret = format!("synthetic-secret-{user}");
     let e = entry(user)?;

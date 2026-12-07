@@ -13,11 +13,18 @@ pub struct Migration {
 }
 
 /// All migrations shipped with the app. Versions must be 1..=N with no gaps.
-pub const MIGRATIONS: &[Migration] = &[Migration {
-    version: 1,
-    name: "app_settings",
-    sql: include_str!("../../migrations/0001_app_settings.sql"),
-}];
+pub const MIGRATIONS: &[Migration] = &[
+    Migration {
+        version: 1,
+        name: "app_settings",
+        sql: include_str!("../../migrations/0001_app_settings.sql"),
+    },
+    Migration {
+        version: 2,
+        name: "accounts",
+        sql: include_str!("../../migrations/0002_accounts.sql"),
+    },
+];
 
 #[derive(Debug)]
 pub enum MigrationError {

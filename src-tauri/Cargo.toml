@@ -26,6 +26,13 @@ rusqlite = { version = "0.43.0", features = ["bundled"] }
 keyring-core = "1.1.0"
 windows-native-keyring-store = "1.1.0"
 ts-rs = { version = "12.0.1", features = ["serde-compat"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["native-tls", "json", "form", "http2", "system-proxy", "charset"] }
+sha2 = "0.11.3"
+base64 = "0.23.1"
+getrandom = "0.4.4"
+url = "2.5.9"
+zeroize = "1.9.2"
+tokio = { version = "1.54.1", features = ["net", "io-util", "time", "sync", "rt", "macros"] }
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
