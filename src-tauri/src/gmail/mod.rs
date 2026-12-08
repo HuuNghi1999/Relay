@@ -1,12 +1,13 @@
-//! Gmail REST API client (read side). Errors carry a status code only, never
+//! Gmail REST API client. Errors carry a status code only, never
 //! response bodies, which may contain mail content.
 
 pub mod model;
 
 use std::time::Duration;
 
+use reqwest::header::CONTENT_LENGTH;
 use reqwest::{StatusCode, Url};
-use serde::de::DeserializeOwned;
+use serde::de::{DeserializeOwned, IgnoredAny};
 
 use crate::error::AppError;
 use crate::secrets::Secret;
@@ -25,6 +26,13 @@ pub enum ThreadFormat {
     /// Headers needed for a list row only.
     Metadata,
     Full,
+}
+
+/// What a label change applies to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Target {
+    Thread,
+    Message,
 }
 
 #[derive(Debug, Default, Clone)]
@@ -139,13 +147,60 @@ impl GmailClient {
         self.get(url, token).await
     }
 
-    /// GET with bounded retry for rate limits and transient server errors.
+    pub async fn modify_labels(
+        &self,
+        token: &Secret,
+        target: Target,
+        id: &str,
+        add: &[&str],
+        remove: &[&str],
+    ) -> Result<(), AppError> {
+        let kind = match target {
+            Target::Thread => "threads",
+            Target::Message => "messages",
+        };
+        let url = self.url(&[kind, id, "modify"])?;
+        let body = serde_json::json!({ "addLabelIds": add, "removeLabelIds": remove });
+        self.send::<IgnoredAny>(url, token, Some(Some(&body)))
+            .await?;
+        Ok(())
+    }
+
+    /// Moves a conversation to Trash, or back out of it.
+    pub async fn set_trashed(
+        &self,
+        token: &Secret,
+        id: &str,
+        trashed: bool,
+    ) -> Result<(), AppError> {
+        let action = if trashed { "trash" } else { "untrash" };
+        let url = self.url(&["threads", id, action])?;
+        self.send::<IgnoredAny>(url, token, Some(None)).await?;
+        Ok(())
+    }
+
     async fn get<T: DeserializeOwned>(&self, url: Url, token: &Secret) -> Result<T, AppError> {
+        self.send(url, token, None).await
+    }
+
+    /// One request with bounded retry for rate limits and transient server
+    /// errors. `post` is `None` for GET, and otherwise the optional JSON body.
+    /// Every change Relay makes is safe to repeat.
+    async fn send<T: DeserializeOwned>(
+        &self,
+        url: Url,
+        token: &Secret,
+        post: Option<Option<&serde_json::Value>>,
+    ) -> Result<T, AppError> {
         let mut attempt = 1;
         loop {
-            let response = self
-                .http
-                .get(url.clone())
+            let request = match post {
+                None => self.http.get(url.clone()),
+                Some(Some(body)) => self.http.post(url.clone()).json(body),
+                // Google rejects a POST that does not say how long it is.
+                Some(None) => self.http.post(url.clone()).header(CONTENT_LENGTH, 0),
+            };
+            let response = request
                 .bearer_auth(token.expose())
                 .send()
                 .await
@@ -261,6 +316,33 @@ mod tests {
         assert!(request.starts_with("GET /gmail/threads?"));
         assert!(request.contains("labelIds=INBOX"));
         assert!(request.contains("includeSpamTrash=true"));
+    }
+
+    #[tokio::test]
+    async fn changes_labels_and_trash_with_post_requests() {
+        let server = TestServer::start(vec![(200, "{}"), (200, "{}"), (200, "{}")]).await;
+        let gmail = client(&server);
+        let token = Secret::new("t");
+        gmail
+            .modify_labels(&token, Target::Thread, "t1", &["INBOX"], &["SPAM"])
+            .await
+            .unwrap();
+        gmail
+            .modify_labels(&token, Target::Message, "m1", &["STARRED"], &[])
+            .await
+            .unwrap();
+        gmail.set_trashed(&token, "t1", true).await.unwrap();
+        let requests = server.requests();
+        assert!(requests[0].starts_with("POST /gmail/threads/t1/modify "));
+        assert!(requests[0].contains(r#""addLabelIds":["INBOX"]"#));
+        assert!(requests[0].contains(r#""removeLabelIds":["SPAM"]"#));
+        assert!(requests[1].starts_with("POST /gmail/messages/m1/modify "));
+        assert!(requests[2].starts_with("POST /gmail/threads/t1/trash "));
+        assert!(
+            requests[2]
+                .to_ascii_lowercase()
+                .contains("content-length: 0")
+        );
     }
 
     #[tokio::test]

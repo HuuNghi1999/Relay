@@ -1,6 +1,6 @@
 # M3 notes — reading mail
 
-Delivered in two stages. **M3a (read)** is described here; **M3b (actions)** is not built yet.
+Delivered in two stages: **M3a (read)** and **M3b (actions)**. The first part of M3b is built; see below.
 
 ## What M3a does
 
@@ -30,6 +30,17 @@ Delivered in two stages. **M3a (read)** is described here; **M3b (actions)** is 
 - **To check with real accounts:** that each tab matches Gmail web, including when tabs are turned off in Gmail.
   A conversation whose messages fall in different categories may appear on more than one tab.
 - Not built: notification settings per category (M6), moving a message to another category (M3b).
+
+## Actions (M3b, first part)
+
+- In the reader: star and remove star, mark unread, archive or move to Inbox, report spam or "Not spam", move to
+  Trash or restore. Opening an unread conversation marks it read.
+- Rows and counts change only after Gmail accepts. A failure is shown and nothing changes on screen.
+- Moving a conversation offers Undo until you refresh, leave the mailbox, or move another one.
+- A new star goes on the newest message, as in Gmail; removing it clears every star in the conversation.
+- Nothing is deleted permanently. Actions are not queued while offline.
+- **Not built:** selecting several rows, keyboard shortcuts, labels, moving between categories.
+- **To check with real mail:** each action against Gmail web, including Undo of Trash and of spam.
 
 ## Safety of message content
 
@@ -82,15 +93,14 @@ message. A privacy proxy is not part of this design.
 - Inline `cid:` images are not shown (attachment download is M4).
 - "Archive" is a search (`-in:inbox -in:sent -in:drafts`) and "Snoozed" is `in:snoozed`; **both need to be
   checked against real Gmail.** The API offers no way to snooze or unsnooze.
-- Opening a conversation does not mark it read yet (M3b).
 - Complex marketing mail may look different from Gmail web: safety wins over fidelity.
 - Messages render on a white background in dark mode.
 
 ## Acceptance (ROADMAP.md M3)
 
-| Criterion                              | Status                                                       |
-| -------------------------------------- | ------------------------------------------------------------ |
-| Every cached item is scoped to account | Automated tests (cache keyed by account, purged on removal). |
-| All Inboxes identifies the source      | Automated tests. Awaiting a check with real mail.            |
-| Core actions update Gmail and local    | **M3b, not built.**                                          |
-| Errors and loading states are visible  | Automated tests. Awaiting a check with real mail.            |
+| Criterion                              | Status                                                                             |
+| -------------------------------------- | ---------------------------------------------------------------------------------- |
+| Every cached item is scoped to account | Automated tests (cache keyed by account, purged on removal).                       |
+| All Inboxes identifies the source      | Automated tests. Awaiting a check with real mail.                                  |
+| Core actions update Gmail and local    | Automated tests for reader actions. Awaiting real mail; bulk and labels not built. |
+| Errors and loading states are visible  | Automated tests. Awaiting a check with real mail.                                  |

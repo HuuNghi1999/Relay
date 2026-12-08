@@ -3,12 +3,17 @@ import { useState } from "react";
 import { useAccounts } from "../accounts/AccountsProvider";
 import type { Selection } from "../accounts/selection";
 import { strings } from "../i18n/strings";
-import type { MailboxRef, MailThreadSummary } from "../ipc/mail";
+import { IpcError } from "../ipc/client";
+import { mailThreadAct } from "../ipc/mail";
+import type { MailboxRef, MailThread, MailThreadSummary, ThreadAction } from "../ipc/mail";
 import type { InboxCategory, InboxLayout } from "../ipc/settings";
 import { visibleCategories } from "../settings/categories";
 import { useInboxSettings } from "../settings/InboxSettingsProvider";
 import { Banner } from "../ui/Banner";
+import { Button } from "../ui/Button";
 import { IconButton } from "../ui/IconButton";
+import { closesReader, editFor, rowKey, undoFor } from "./actions";
+import type { RowEdit, RowEdits, Undo } from "./actions";
 import { CategoryTabs, panelId, tabId } from "./CategoryTabs";
 import { ThreadReader } from "./ThreadReader";
 import { ThreadsPanel } from "./ThreadsPanel";
@@ -18,6 +23,15 @@ interface MailboxPaneProps {
   selection: Selection;
   mailbox: MailboxRef;
   title: string;
+  /** Something changed in Gmail, so counts shown elsewhere are stale. */
+  onMailChanged: () => void;
+}
+
+interface Undoable extends Undo {
+  accountId: number;
+  threadId: string;
+  /** The row as it was edited before the action. */
+  previous: RowEdit;
 }
 
 const LAYOUTS: ReadonlyArray<{ value: InboxLayout; label: string }> = [
@@ -26,7 +40,7 @@ const LAYOUTS: ReadonlyArray<{ value: InboxLayout; label: string }> = [
 ];
 
 /** List and reader for one mailbox of one account (or All Inboxes). */
-export function MailboxPane({ selection, mailbox, title }: MailboxPaneProps) {
+export function MailboxPane({ selection, mailbox, title, onMailChanged }: MailboxPaneProps) {
   const { accounts } = useAccounts();
   const { inboxLayout, hiddenCategories, setLayout } = useInboxSettings();
   const accountId = selection === "all" ? null : selection;
@@ -40,7 +54,46 @@ export function MailboxPane({ selection, mailbox, title }: MailboxPaneProps) {
   const [generation, setGeneration] = useState(0);
   const [saveFailed, setSaveFailed] = useState(false);
   const category = categories.includes(chosen) ? chosen : "primary";
-  const counts = useCategoryCounts(accountId, hiddenCategories, tabbed, generation);
+  const [edits, setEdits] = useState<RowEdits>({});
+  const [undo, setUndo] = useState<Undoable | null>(null);
+  const [undoError, setUndoError] = useState<string | null>(null);
+  const [changes, setChanges] = useState(0);
+  const counts = useCategoryCounts(accountId, hiddenCategories, tabbed, `${generation}:${changes}`);
+
+  function changed() {
+    setChanges((n) => n + 1);
+    onMailChanged();
+  }
+
+  function acted(thread: MailThreadSummary, action: ThreadAction, before: MailThread) {
+    const key = rowKey(thread);
+    const previous = edits[key] ?? {};
+    setEdits((all) => ({ ...all, [key]: { ...all[key], ...editFor(action, mailbox) } }));
+    if (closesReader(action)) {
+      // Only if the user has not already moved on to another conversation.
+      setOpen((current) => (current && rowKey(current) === key ? null : current));
+      setUndoError(null);
+      const offer = undoFor(action, before);
+      setUndo(
+        offer ? { ...offer, accountId: thread.accountId, threadId: thread.id, previous } : null,
+      );
+    }
+    changed();
+  }
+
+  async function revert(last: Undoable) {
+    setUndo(null);
+    try {
+      for (const action of last.actions) {
+        await mailThreadAct(last.accountId, last.threadId, action);
+      }
+      const key = rowKey({ accountId: last.accountId, id: last.threadId });
+      setEdits((all) => ({ ...all, [key]: last.previous }));
+    } catch (e) {
+      setUndoError(e instanceof IpcError ? e.message : strings.mail.undoFailed);
+    }
+    changed();
+  }
 
   const emailOf = (id: number) => accounts.find((a) => a.id === id)?.email ?? "";
 
@@ -51,6 +104,9 @@ export function MailboxPane({ selection, mailbox, title }: MailboxPaneProps) {
 
   function refresh() {
     setVisited([]); // other tabs reload when next opened
+    setEdits({}); // what Gmail returns now is the truth
+    setUndo(null);
+    setUndoError(null);
     setGeneration((g) => g + 1);
   }
 
@@ -74,6 +130,7 @@ export function MailboxPane({ selection, mailbox, title }: MailboxPaneProps) {
             accountEmail={emailOf(open.accountId)}
             threadId={open.id}
             onBack={() => setOpen(null)}
+            onActed={(action, before) => acted(open, action, before)}
           />
         </div>
       ) : (
@@ -106,6 +163,12 @@ export function MailboxPane({ selection, mailbox, title }: MailboxPaneProps) {
             </div>
           </div>
           {saveFailed ? <Banner tone="error">{strings.inbox.saveFailed}</Banner> : null}
+          {undo ? (
+            <Banner action={<Button onClick={() => void revert(undo)}>{strings.mail.undo}</Button>}>
+              {undo.message}
+            </Banner>
+          ) : null}
+          {undoError ? <Banner tone="error">{undoError}</Banner> : null}
           {tabbed ? (
             <CategoryTabs
               categories={categories}
@@ -124,6 +187,7 @@ export function MailboxPane({ selection, mailbox, title }: MailboxPaneProps) {
             accountId={accountId}
             mailbox={{ kind: "category", category: c, hidden: hiddenCategories }}
             active={!open && c === category}
+            edits={edits}
             onOpen={setOpen}
             id={panelId(c)}
             labelledBy={tabId(c)}
@@ -135,6 +199,7 @@ export function MailboxPane({ selection, mailbox, title }: MailboxPaneProps) {
           accountId={accountId}
           mailbox={mailbox}
           active={!open}
+          edits={edits}
           onOpen={setOpen}
         />
       )}

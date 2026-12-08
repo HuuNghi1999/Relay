@@ -609,6 +609,11 @@
   justify-content: center;
   padding: var(--rl-gutter-md);
 }
+.rl-reader__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
 .rl-reader {
   display: flex;
   flex-direction: column;

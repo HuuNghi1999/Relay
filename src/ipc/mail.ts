@@ -8,6 +8,7 @@ import type { MailMessage } from "./generated/MailMessage";
 import type { MailPage } from "./generated/MailPage";
 import type { MailThread } from "./generated/MailThread";
 import type { MailThreadSummary } from "./generated/MailThreadSummary";
+import type { ThreadAction } from "./generated/ThreadAction";
 
 export type {
   MailboxRef,
@@ -18,6 +19,7 @@ export type {
   MailPage,
   MailThread,
   MailThreadSummary,
+  ThreadAction,
 };
 
 /** `accountId` null means All Inboxes; `cursors` null means the first page. */
@@ -38,5 +40,8 @@ export const mailInfo = (accountId: number | null) => call<MailInfo>("mail_info"
 
 export const mailCategoryCounts = (accountId: number | null, hidden: InboxCategory[]) =>
   call<MailCategoryCount[]>("mail_category_counts", { accountId, hidden });
+
+export const mailThreadAct = (accountId: number, threadId: string, action: ThreadAction) =>
+  call<null>("mail_thread_act", { accountId, threadId, action });
 
 export const mailOpenLink = (url: string) => call<null>("mail_open_link", { url });

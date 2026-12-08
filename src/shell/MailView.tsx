@@ -13,9 +13,10 @@ interface MailViewProps {
   mailbox: MailboxRef;
   title: string;
   selection: Selection;
+  onMailChanged: () => void;
 }
 
-export function MailView({ mailbox, title, selection }: MailViewProps) {
+export function MailView({ mailbox, title, selection, onMailChanged }: MailViewProps) {
   const { phase, accounts, signInAvailable, openConnect, reload } = useAccounts();
   const current = accounts.find((a) => a.id === selection) ?? null;
 
@@ -91,6 +92,7 @@ export function MailView({ mailbox, title, selection }: MailViewProps) {
           selection={selection}
           mailbox={mailbox}
           title={title}
+          onMailChanged={onMailChanged}
         />
       )}
     </section>

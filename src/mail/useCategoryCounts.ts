@@ -11,7 +11,7 @@ export function useCategoryCounts(
   accountId: number | null,
   hidden: readonly InboxCategory[],
   enabled: boolean,
-  version: number,
+  version: string,
 ): MailCategoryCount[] {
   const [counts, setCounts] = useState<MailCategoryCount[]>([]);
   const hiddenKey = hidden.join();

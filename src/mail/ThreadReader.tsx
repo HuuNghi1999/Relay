@@ -1,14 +1,27 @@
-import { ArrowLeft, Paperclip } from "lucide-react";
-import { useEffect, useState } from "react";
+import {
+  Archive,
+  ArrowLeft,
+  Inbox,
+  Mail,
+  Paperclip,
+  ShieldAlert,
+  ShieldCheck,
+  Star,
+  Trash2,
+  Undo2,
+} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { AccountDot } from "../accounts/AccountDot";
 import { strings } from "../i18n/strings";
 import { IpcError } from "../ipc/client";
-import { mailOpenLink, mailThreadGet } from "../ipc/mail";
-import type { MailThread } from "../ipc/mail";
+import { mailOpenLink, mailThreadAct, mailThreadGet } from "../ipc/mail";
+import type { MailThread, ThreadAction } from "../ipc/mail";
 import { Banner } from "../ui/Banner";
 import { Button } from "../ui/Button";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { ErrorState, LoadingState } from "../ui/StateView";
+import { closesReader } from "./actions";
 import { fileSize, fullDate } from "./format";
 import { MessageFrame } from "./MessageFrame";
 
@@ -17,6 +30,8 @@ interface ThreadReaderProps {
   accountEmail: string;
   threadId: string;
   onBack: () => void;
+  /** Called after Gmail accepted a change, with the conversation as it was. */
+  onActed: (action: ThreadAction, before: MailThread) => void;
 }
 
 /** Spam links are already removed in Rust; this also ignores any click. */
@@ -27,19 +42,41 @@ type State =
   | { status: "failed"; message: string }
   | { status: "ready"; thread: MailThread };
 
-export function ThreadReader({ accountId, accountEmail, threadId, onBack }: ThreadReaderProps) {
+export function ThreadReader({
+  accountId,
+  accountEmail,
+  threadId,
+  onBack,
+  onActed,
+}: ThreadReaderProps) {
   const [state, setState] = useState<State>({ status: "loading" });
   const [images, setImages] = useState<string[]>([]);
   const [attempt, setAttempt] = useState(0);
   const [link, setLink] = useState<string | null>(null);
   const [linkError, setLinkError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const markedRead = useRef(false);
+  const acted = useRef(onActed);
+  useEffect(() => {
+    acted.current = onActed;
+  });
 
   useEffect(() => {
     let cancelled = false;
     // A fresh copy on open and on retry; opting into images reuses it.
     mailThreadGet(accountId, threadId, images, images.length === 0)
       .then((thread) => {
-        if (!cancelled) setState({ status: "ready", thread });
+        if (cancelled) return;
+        setState({ status: "ready", thread });
+        if (!thread.unread || markedRead.current) return;
+        // Opening an unread conversation marks it read (OPEN_QUESTIONS.md §13).
+        markedRead.current = true;
+        mailThreadAct(accountId, threadId, "mark_read")
+          .then(() => acted.current("mark_read", thread))
+          .catch((e: unknown) => {
+            setActionError(e instanceof IpcError ? e.message : strings.mail.actionFailed);
+          });
       })
       .catch((e: unknown) => {
         if (cancelled) return;
@@ -50,6 +87,50 @@ export function ThreadReader({ accountId, accountEmail, threadId, onBack }: Thre
       cancelled = true;
     };
   }, [accountId, threadId, images, attempt]);
+
+  async function act(action: ThreadAction, before: MailThread) {
+    setBusy(true);
+    setActionError(null);
+    try {
+      await mailThreadAct(accountId, threadId, action);
+      if (!closesReader(action)) {
+        setState({ status: "ready", thread: { ...before, starred: action === "star" } });
+      }
+      onActed(action, before);
+    } catch (e) {
+      setActionError(e instanceof IpcError ? e.message : strings.mail.actionFailed);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function toolbar(thread: MailThread) {
+    const button = (action: ThreadAction, label: string, icon: ReactNode) => (
+      <Button variant="ghost" icon={icon} disabled={busy} onClick={() => void act(action, thread)}>
+        {label}
+      </Button>
+    );
+    return (
+      <div className="rl-reader__actions" role="toolbar" aria-label={strings.mail.toolbar}>
+        {thread.spam ? button("not_spam", strings.mail.notSpam, <ShieldCheck size={16} />) : null}
+        {thread.spam || thread.trashed
+          ? null
+          : thread.inInbox
+            ? button("archive", strings.mail.archive, <Archive size={16} />)
+            : button("move_to_inbox", strings.mail.moveToInbox, <Inbox size={16} />)}
+        {thread.starred
+          ? button("unstar", strings.mail.unstar, <Star size={16} className="rl-star" />)
+          : button("star", strings.mail.star, <Star size={16} />)}
+        {button("mark_unread", strings.mail.markUnread, <Mail size={16} />)}
+        {thread.spam || thread.trashed
+          ? null
+          : button("report_spam", strings.mail.reportSpam, <ShieldAlert size={16} />)}
+        {thread.trashed
+          ? button("untrash", strings.mail.untrash, <Undo2 size={16} />)
+          : button("trash", strings.mail.trash, <Trash2 size={16} />)}
+      </div>
+    );
+  }
 
   async function open(url: string) {
     setLink(null);
@@ -74,6 +155,8 @@ export function ThreadReader({ accountId, accountEmail, threadId, onBack }: Thre
       </div>
 
       {linkError ? <Banner tone="error">{linkError}</Banner> : null}
+      {actionError ? <Banner tone="error">{actionError}</Banner> : null}
+      {state.status === "ready" ? toolbar(state.thread) : null}
 
       {state.status === "loading" ? <LoadingState title={strings.mail.loadingThread} /> : null}
       {state.status === "failed" ? (
@@ -117,7 +200,7 @@ export function ThreadReader({ accountId, accountEmail, threadId, onBack }: Thre
                   <Banner tone="warning">
                     <strong className="rl-title-md">{strings.mail.spamWarningTitle}</strong>
                     <br />
-                    {strings.mail.spamWarningBody}
+                    {strings.mail.spamWarningBody} {strings.mail.notSpamHint}
                   </Banner>
                 ) : null}
                 {!m.spam && m.blockedRemoteImages > 0 ? (

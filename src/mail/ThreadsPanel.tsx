@@ -6,6 +6,8 @@ import type { MailboxRef, MailThreadSummary } from "../ipc/mail";
 import { Banner } from "../ui/Banner";
 import { Button } from "../ui/Button";
 import { EmptyState, ErrorState, LoadingState } from "../ui/StateView";
+import { applyEdits } from "./actions";
+import type { RowEdits } from "./actions";
 import { ThreadList } from "./ThreadList";
 import { useThreads } from "./useThreads";
 
@@ -31,6 +33,8 @@ interface ThreadsPanelProps {
   mailbox: MailboxRef;
   /** Hidden panels stay mounted, keeping their list and scroll position. */
   active: boolean;
+  /** Changes made since the list was loaded. */
+  edits: RowEdits;
   onOpen: (thread: MailThreadSummary) => void;
   id?: string;
   labelledBy?: string;
@@ -40,6 +44,7 @@ export function ThreadsPanel({
   accountId,
   mailbox,
   active,
+  edits,
   onOpen,
   id,
   labelledBy,
@@ -59,6 +64,7 @@ export function ThreadsPanel({
   }, [active]);
 
   const emailOf = (of: number) => accounts.find((a) => a.id === of)?.email ?? "";
+  const rows = state.status === "ready" ? applyEdits(state.page.threads, edits) : [];
 
   return (
     <div
@@ -124,14 +130,14 @@ export function ThreadsPanel({
               <Banner key={slow}>{strings.mail.stillLoading(emailOf(slow))}</Banner>
             ) : null;
           })}
-          {state.page.threads.length === 0 ? (
+          {rows.length === 0 ? (
             // Never call a mailbox empty while an account is still outstanding.
             state.page.failures.length + state.pending.length + state.late.length === 0 ? (
               <EmptyState icon={<Inbox size={20} />} title={strings.mail.emptyMailbox} />
             ) : null
           ) : (
             <ThreadList
-              threads={state.page.threads}
+              threads={rows}
               accounts={accounts}
               showAccount={accountId === null}
               onOpen={onOpen}

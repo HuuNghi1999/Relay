@@ -21,6 +21,9 @@ export default function App() {
   const [collapsed, setCollapsed] = useState(false);
   const [chosen, setChosen] = useState<Selection>("all");
   const { accounts } = useAccounts();
+  // Bumped after a mail action so the sidebar count is read again.
+  const [mailTick, setMailTick] = useState(0);
+  const mailChanged = () => setMailTick((n) => n + 1);
   // A removed account falls back to the combined view.
   const current = accounts.find((a) => a.id === chosen) ?? null;
   const selection: Selection = current ? current.id : "all";
@@ -32,6 +35,7 @@ export default function App() {
     current?.id ?? null,
     accounts.some((a) => a.status === "active"),
     accounts.map((a) => `${a.id}${a.status}${a.includeInAllInboxes}`).join(),
+    mailTick,
   );
   // A label belongs to one account; after switching away, show the inbox.
   const shown: View = view.kind === "label" && view.accountId !== selection ? DEFAULT_VIEW : view;
@@ -59,6 +63,7 @@ export default function App() {
             <MailView
               mailbox={{ kind: shown.id }}
               title={mailboxLabel(shown.id)}
+              onMailChanged={mailChanged}
               selection={selection}
             />
           ) : null}
@@ -66,6 +71,7 @@ export default function App() {
             <MailView
               mailbox={{ kind: "label", id: shown.id }}
               title={shown.name}
+              onMailChanged={mailChanged}
               selection={selection}
             />
           ) : null}

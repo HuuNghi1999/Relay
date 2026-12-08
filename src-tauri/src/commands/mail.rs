@@ -8,6 +8,7 @@ use tauri_plugin_opener::OpenerExt;
 use ts_rs::TS;
 
 use crate::error::{AppError, ErrorCode};
+use crate::mail::actions::ThreadAction;
 use crate::mail::{self, MailService, parse};
 use crate::settings::InboxCategory;
 
@@ -125,6 +126,11 @@ pub struct MailThread {
     pub id: String,
     pub subject: String,
     pub messages: Vec<MailMessage>,
+    pub unread: bool,
+    pub starred: bool,
+    pub in_inbox: bool,
+    pub spam: bool,
+    pub trashed: bool,
 }
 
 #[derive(Debug, Serialize, TS)]
@@ -265,6 +271,11 @@ pub async fn mail_thread_get(
         account_id: view.account_id,
         id: view.id,
         subject: view.subject,
+        unread: view.unread,
+        starred: view.starred,
+        in_inbox: view.in_inbox,
+        spam: view.spam,
+        trashed: view.trashed,
         messages: view
             .messages
             .into_iter()
@@ -290,6 +301,18 @@ pub async fn mail_thread_get(
             })
             .collect(),
     })
+}
+
+/// Marks, moves or stars one conversation of one account.
+#[tauri::command]
+pub async fn mail_thread_act(
+    service: Service<'_>,
+    account_id: i64,
+    thread_id: String,
+    action: ThreadAction,
+) -> Result<(), AppError> {
+    valid_id(&thread_id)?;
+    service.act(account_id, &thread_id, action).await
 }
 
 #[tauri::command]

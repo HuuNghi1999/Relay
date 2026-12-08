@@ -1,6 +1,7 @@
 //! Reading mail. Everything is keyed by `account_id`, kept **in memory only**
 //! (OPEN_QUESTIONS.md §13), and one account's failure never hides another's mail.
 
+pub mod actions;
 mod pacer;
 pub mod parse;
 pub mod sanitize;
@@ -15,9 +16,10 @@ use crate::accounts::repository::{Account, AccountStatus};
 use crate::accounts::service::AccountService;
 use crate::error::{AppError, ErrorCode};
 use crate::gmail::model::{Message, Thread, ThreadRef};
-use crate::gmail::{GmailClient, ListQuery, ThreadFormat};
+use crate::gmail::{GmailClient, ListQuery, Target, ThreadFormat};
 use crate::secrets::Secret;
 use crate::settings::InboxCategory;
+use actions::ThreadAction;
 use pacer::{Pacer, Priority, cost};
 
 const PAGE_SIZE: u32 = 25;
@@ -150,6 +152,12 @@ pub struct ThreadView {
     pub id: String,
     pub subject: String,
     pub messages: Vec<MessageView>,
+    /// The rest say whether any message carries the label.
+    pub unread: bool,
+    pub starred: bool,
+    pub in_inbox: bool,
+    pub spam: bool,
+    pub trashed: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -394,6 +402,56 @@ impl MailService {
             }
         };
         Ok(view(account_id, &thread, show_images_for))
+    }
+
+    /// Changes a conversation in Gmail, then mirrors it in what is cached.
+    pub async fn act(
+        &self,
+        account_id: i64,
+        thread_id: &str,
+        action: ThreadAction,
+    ) -> Result<(), AppError> {
+        let (active, _) = self.targets(Scope::Account(account_id)).await?;
+        if active.is_empty() {
+            return Err(AppError::AuthRequired);
+        }
+        let key = (account_id, thread_id.to_owned());
+        // As in Gmail, a new star goes on the newest message only. Removing
+        // stars clears them all.
+        let newest = (action == ThreadAction::Star)
+            .then(|| self.cached(&key))
+            .flatten()
+            .and_then(|t| t.messages.last().map(|m| m.id.clone()));
+        self.pacer
+            .spend(account_id, cost::CHANGE, Priority::Now)
+            .await;
+        match action.labels() {
+            Some((add, remove)) => {
+                let (target, id) = match &newest {
+                    Some(message) => (Target::Message, message.as_str()),
+                    None => (Target::Thread, thread_id),
+                };
+                self.with_token(account_id, |token| {
+                    let (gmail, id) = (self.gmail.clone(), id.to_owned());
+                    async move { gmail.modify_labels(&token, target, &id, add, remove).await }
+                })
+                .await?;
+                if let Some((_, thread)) = self.lock_cache().iter_mut().find(|(k, _)| *k == key) {
+                    actions::apply(thread, newest.as_deref(), add, remove);
+                }
+            }
+            None => {
+                let trashed = action == ThreadAction::Trash;
+                self.with_token(account_id, |token| {
+                    let (gmail, id) = (self.gmail.clone(), thread_id.to_owned());
+                    async move { gmail.set_trashed(&token, &id, trashed).await }
+                })
+                .await?;
+                self.lock_cache().retain(|(k, _)| *k != key);
+            }
+        }
+        self.lock_summaries().remove(&key);
+        Ok(())
     }
 
     pub async fn info(&self, scope: Scope) -> Result<MailboxInfo, AppError> {
@@ -674,11 +732,17 @@ fn view(account_id: i64, thread: &Thread, show_images_for: &[String]) -> ThreadV
             }
         })
         .collect();
+    let any = |label: &str| thread.messages.iter().any(|m| has_label(m, label));
     ThreadView {
         account_id,
         id: thread.id.clone(),
         subject: subject_of(thread),
         messages,
+        unread: any("UNREAD"),
+        starred: any("STARRED"),
+        in_inbox: any("INBOX"),
+        spam: any("SPAM"),
+        trashed: any("TRASH"),
     }
 }
 

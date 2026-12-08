@@ -2,7 +2,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccountSummary } from "../ipc/accounts";
-import type { MailPage, MailThreadSummary } from "../ipc/mail";
+import type { MailPage, MailThread, MailThreadSummary } from "../ipc/mail";
 import type { Settings } from "../ipc/settings";
 import { installMatchMedia } from "../test/matchMedia";
 
@@ -13,6 +13,7 @@ vi.mock("../ipc/accounts", () => ({
 vi.mock("../ipc/mail", () => ({
   mailThreadsList: vi.fn(),
   mailThreadGet: vi.fn(),
+  mailThreadAct: vi.fn(() => Promise.resolve(null)),
   mailInfo: vi.fn(),
   mailCategoryCounts: vi.fn(),
   mailOpenLink: vi.fn(() => Promise.resolve(null)),
@@ -69,6 +70,8 @@ const row = (accountId: number, id: string, patch: Partial<MailThreadSummary> = 
   messageCount: 1,
   ...patch,
 });
+
+const FLAGS = { unread: false, starred: false, inInbox: true, spam: false, trashed: false };
 
 const page = (patch: Partial<MailPage> = {}): MailPage => ({
   threads: [],
@@ -146,6 +149,7 @@ describe("thread list", () => {
       accountId: 2,
       id: "b",
       subject: "Subject b",
+      ...FLAGS,
       messages: [],
     });
     renderApp();
@@ -301,6 +305,7 @@ describe("reading", () => {
       accountId: 1,
       id: "a",
       subject: "Subject a",
+      ...FLAGS,
       messages: [
         {
           id: "m1",
@@ -361,6 +366,7 @@ describe("spam", () => {
       accountId: 1,
       id: "a",
       subject: "Subject a",
+      ...FLAGS,
       messages: [
         {
           id: "m1",
@@ -483,6 +489,97 @@ describe("inbox categories", () => {
     expect(settingsIpc.settingsSetHiddenCategories).toHaveBeenCalledWith(["social"]);
     await waitFor(() => expect(social).not.toBeChecked());
     expect(screen.queryByRole("switch", { name: /Primary/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("conversation actions", () => {
+  const thread = (patch: Partial<MailThread> = {}): MailThread => ({
+    accountId: 2,
+    id: "b",
+    subject: "Subject b",
+    messages: [],
+    ...FLAGS,
+    ...patch,
+  });
+
+  async function openB(patch: Partial<MailThread> = {}) {
+    vi.mocked(mailIpc.mailThreadGet).mockResolvedValue(thread(patch));
+    renderApp();
+    await userEvent.click(await screen.findByRole("button", { name: /Subject b/ }));
+    return screen.findByRole("toolbar", { name: "Conversation actions" });
+  }
+
+  it("marks an unread conversation read when opened, in its own account", async () => {
+    await openB({ unread: true });
+    expect(mailIpc.mailThreadAct).toHaveBeenCalledWith(2, "b", "mark_read");
+    expect(mailIpc.mailThreadAct).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not change a conversation that is already read", async () => {
+    await openB();
+    expect(mailIpc.mailThreadAct).not.toHaveBeenCalled();
+  });
+
+  it("archives, removes the row and can undo it", async () => {
+    await openB();
+    await userEvent.click(
+      within(screen.getByRole("toolbar")).getByRole("button", { name: "Archive" }),
+    );
+    expect(mailIpc.mailThreadAct).toHaveBeenLastCalledWith(2, "b", "archive");
+    expect(await screen.findByText("Conversation archived.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Subject b/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Subject a/ })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(mailIpc.mailThreadAct).toHaveBeenLastCalledWith(2, "b", "move_to_inbox");
+    expect(await screen.findByRole("button", { name: /Subject b/ })).toBeInTheDocument();
+  });
+
+  it("restores an Inbox conversation to the Inbox when undoing Trash", async () => {
+    await openB();
+    await userEvent.click(
+      within(screen.getByRole("toolbar")).getByRole("button", { name: "Move to Trash" }),
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    expect(vi.mocked(mailIpc.mailThreadAct).mock.calls.map((c) => c[2])).toEqual([
+      "trash",
+      "untrash",
+      "move_to_inbox",
+    ]);
+  });
+
+  it("keeps the reader open and says so when Gmail refuses", async () => {
+    vi.mocked(mailIpc.mailThreadAct).mockRejectedValueOnce(
+      new IpcError("network_unavailable", "Could not reach Google."),
+    );
+    const toolbar = await openB();
+    await userEvent.click(
+      within(screen.getByRole("toolbar")).getByRole("button", { name: "Archive" }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not reach Google.");
+    expect(toolbar).toBeInTheDocument();
+  });
+
+  it("toggles the star without leaving the conversation", async () => {
+    await openB();
+    await userEvent.click(
+      within(screen.getByRole("toolbar")).getByRole("button", { name: "Star" }),
+    );
+    expect(mailIpc.mailThreadAct).toHaveBeenLastCalledWith(2, "b", "star");
+    expect(await screen.findByRole("button", { name: "Remove star" })).toBeInTheDocument();
+  });
+
+  it("offers Not spam, not Archive, on spam", async () => {
+    await openB({ spam: true, inInbox: false });
+    expect(
+      within(screen.getByRole("toolbar")).getByRole("button", { name: "Not spam" }),
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("toolbar")).queryByRole("button", { name: "Archive" }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole("toolbar")).queryByRole("button", { name: "Report spam" }),
+    ).not.toBeInTheDocument();
   });
 });
 

@@ -16,6 +16,8 @@ pub mod cost {
     pub const LIST_THREADS: u32 = 10;
     pub const THREAD_ROW: u32 = 40;
     pub const THREAD_FULL: u32 = 120;
+    /// Label and Trash changes. Assumed no dearer than reading a row.
+    pub const CHANGE: u32 = 40;
 }
 
 const WINDOW: Duration = Duration::from_secs(60);

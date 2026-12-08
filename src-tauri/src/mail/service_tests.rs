@@ -46,6 +46,9 @@ fn route(request: &str, broken_b: bool) -> (u16, String) {
             r#"{"labels":[{"id":"INBOX","name":"INBOX","type":"system"},{"id":"L2","name":"zeta","type":"user"},{"id":"L1","name":"Alpha","type":"user"}]}"#.into(),
         );
     }
+    if line.starts_with("POST /gmail/") {
+        return (200, "{}".into());
+    }
     if line.contains("/threads?") {
         let next = if is_a && !line.contains("pageToken") {
             r#","nextPageToken":"a2""#
@@ -310,6 +313,60 @@ async fn unchanged_conversations_are_not_fetched_again() {
     f.mail.forget(f.a);
     f.mail.list(Scope::All, Mailbox::Inbox, None).await.unwrap();
     assert_eq!(fetched(), 3);
+}
+
+#[tokio::test]
+async fn actions_use_the_owning_account_and_update_what_is_cached() {
+    let f = fixture(false).await;
+    f.mail.list(Scope::All, Mailbox::Inbox, None).await.unwrap();
+    let before = f.mail.thread(f.a, "a1", &[], false).await.unwrap();
+    assert!(before.unread && before.in_inbox && !before.starred);
+
+    for action in [ThreadAction::MarkRead, ThreadAction::Archive] {
+        f.mail.act(f.a, "a1", action).await.unwrap();
+    }
+    let after = f.mail.thread(f.a, "a1", &[], false).await.unwrap();
+    assert!(!after.unread && !after.in_inbox);
+
+    let posts: Vec<String> = f
+        .server
+        .requests()
+        .into_iter()
+        .filter(|r| r.starts_with("POST /gmail/"))
+        .collect();
+    assert_eq!(posts.len(), 2);
+    assert!(
+        posts
+            .iter()
+            .all(|r| r.to_ascii_lowercase().contains("bearer at-a"))
+    );
+
+    // The list row is fetched again rather than reused.
+    let calls = f.server.requests().len();
+    f.mail
+        .list(Scope::Account(f.a), Mailbox::Inbox, None)
+        .await
+        .unwrap();
+    assert_eq!(f.server.requests().len(), calls + 2);
+}
+
+#[tokio::test]
+async fn a_star_goes_on_the_newest_message_and_unknown_accounts_are_refused() {
+    let f = fixture(false).await;
+    f.mail.thread(f.a, "a1", &[], false).await.unwrap();
+    f.mail.act(f.a, "a1", ThreadAction::Star).await.unwrap();
+    let requests = f.server.requests();
+    assert!(
+        requests
+            .last()
+            .unwrap()
+            .starts_with("POST /gmail/messages/m-a1/modify ")
+    );
+    assert!(f.mail.thread(f.a, "a1", &[], false).await.unwrap().starred);
+
+    let calls = f.server.requests().len();
+    assert!(f.mail.act(999, "a1", ThreadAction::Trash).await.is_err());
+    assert_eq!(f.server.requests().len(), calls);
 }
 
 #[tokio::test]
