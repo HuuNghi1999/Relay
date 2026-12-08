@@ -102,6 +102,14 @@ This file separates known requirements from unresolved implementation choices. T
 - **DECIDED:** refresh on launch, on mailbox/account change, and by button. No periodic fetching until M6.
 - M3 is delivered in two stages: M3a (read) and M3b (actions).
 
+### Decided for M4 (2026-12-08)
+
+- **DECIDED:** drafts are autosaved to Gmail Drafts. While Gmail cannot be reached or saving fails, one **encrypted** copy is also kept on disk (key tied to the Windows user) and removed once Gmail has it. This is the only exception to "nothing from mail on disk".
+- **DECIDED:** composing is plain text. Quoted originals in replies and forwards are plain text.
+- **DECIDED:** Undo Send holds a message for 10 seconds by default; changeable in Settings, including off.
+- **DECIDED:** attachments of spam messages cannot be downloaded; "Not spam" comes first.
+- M4 is delivered in stages: M4a (compose, reply, forward, send), M4b (drafts), M4c (attachments). Per-account signatures are left for later.
+
 ## 14. Inbox categories and spam (built; real-mail checks pending)
 
 - **DECIDED (built):** Inbox has two layouts, "all in one list" and "by category" (Primary, Promotions, Social, Updates, Forums). The choice is available both in Settings and on the Inbox itself.
@@ -109,7 +117,7 @@ This file separates known requirements from unresolved implementation choices. T
 - **DECIDED (built):** individual category tabs can be hidden; mail from a hidden category is shown under Primary so nothing disappears.
 - **DECIDED:** future notifications (M6) cover Primary mail only by default, changeable in Settings.
 - **DECIDED (built):** Spam stays its own mailbox and never appears in Inbox. Spam messages get a warning banner, no "Load images", links that cannot be opened (address shown only), and no unread count next to Spam.
-- To decide before M4: whether attachments of spam messages stay blocked once downloading exists.
+- Spam attachments stay blocked (decided for M4, §13).
 - To check with real accounts: that the Primary tab matches Gmail web, including when tabs are turned off in Gmail.
 - **Built:** "Not spam" and "Report spam". **Built:** moving a conversation to another category.
 - **DECIDED (built):** read/unread must be clearly distinct in both themes: read rows use muted text, unread rows use full-strength bold text on a lighter row background (a change from the design's bold-and-dot only). Hover and keyboard focus are built; the selected-row style (stronger tint and a primary-colour edge) came with row selection.

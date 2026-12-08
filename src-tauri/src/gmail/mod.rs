@@ -35,6 +35,15 @@ pub enum Target {
     Message,
 }
 
+/// Why a message was not confirmed as sent.
+#[derive(Debug)]
+pub enum SendFailure {
+    /// Gmail certainly does not have it.
+    NotSent(AppError),
+    /// The request went out and no clear answer came back.
+    Unknown,
+}
+
 #[derive(Debug, Default, Clone)]
 pub struct ListQuery {
     pub label_id: Option<String>,
@@ -177,6 +186,56 @@ impl GmailClient {
         let url = self.url(&["threads", id, action])?;
         self.send::<IgnoredAny>(url, token, Some(None)).await?;
         Ok(())
+    }
+
+    /// Sends a message, **once**. Unlike every other call it is never retried
+    /// here: repeating it could deliver the mail twice.
+    pub async fn send_message(
+        &self,
+        token: &Secret,
+        raw: &str,
+        thread_id: Option<&str>,
+    ) -> Result<(), SendFailure> {
+        let url = self
+            .url(&["messages", "send"])
+            .map_err(SendFailure::NotSent)?;
+        let mut body = serde_json::json!({ "raw": raw });
+        if let Some(thread) = thread_id {
+            body["threadId"] = thread.into();
+        }
+        let response = self
+            .http
+            .post(url)
+            .bearer_auth(token.expose())
+            .json(&body)
+            .send()
+            .await
+            .map_err(|e| {
+                if e.is_connect() {
+                    // No connection, so nothing was delivered to Google.
+                    SendFailure::NotSent(AppError::Network)
+                } else {
+                    SendFailure::Unknown
+                }
+            })?;
+        let status = response.status();
+        if status.is_success() {
+            return Ok(());
+        }
+        let reason = error_reason(&response.bytes().await.unwrap_or_default());
+        #[cfg(debug_assertions)]
+        eprintln!("gmail send failed: HTTP {} {reason}", status.as_u16());
+        let limited = status == StatusCode::TOO_MANY_REQUESTS
+            || matches!(
+                reason.as_str(),
+                "rateLimitExceeded" | "userRateLimitExceeded"
+            );
+        Err(match status {
+            StatusCode::UNAUTHORIZED => SendFailure::NotSent(AppError::AuthRequired),
+            _ if limited => SendFailure::NotSent(AppError::RateLimited),
+            s if s.is_client_error() => SendFailure::NotSent(AppError::SendRejected),
+            _ => SendFailure::Unknown,
+        })
     }
 
     async fn get<T: DeserializeOwned>(&self, url: Url, token: &Secret) -> Result<T, AppError> {
@@ -410,5 +469,43 @@ mod tests {
         assert_eq!(url.query(), None);
         assert!(c.url(&["threads", ".."]).is_err());
         assert!(c.url(&["threads", ""]).is_err());
+    }
+}
+
+#[cfg(test)]
+mod send_tests {
+    use super::*;
+    use crate::oauth::test_server::TestServer;
+
+    #[tokio::test]
+    async fn sending_is_attempted_once_and_failures_say_whether_it_may_have_gone() {
+        for (status, body, certainly_not_sent) in [
+            (400, "{}", true),
+            (429, "{}", true),
+            (
+                403,
+                r#"{"error":{"errors":[{"reason":"rateLimitExceeded"}]}}"#,
+                true,
+            ),
+            (500, "{}", false),
+            (503, "{}", false),
+        ] {
+            let server = TestServer::start(vec![(status, body)]).await;
+            let gmail = GmailClient::with_base(
+                &format!("{}/gmail/", server.base),
+                Duration::from_millis(1),
+            )
+            .unwrap();
+            let failure = gmail
+                .send_message(&Secret::new("t"), "cmF3", None)
+                .await
+                .unwrap_err();
+            assert_eq!(
+                matches!(failure, SendFailure::NotSent(_)),
+                certainly_not_sent,
+                "{status}"
+            );
+            assert_eq!(server.requests().len(), 1, "{status}");
+        }
     }
 }

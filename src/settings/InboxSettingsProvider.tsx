@@ -5,16 +5,22 @@ import {
   settingsSetHiddenCategories,
   settingsSetInboxLayout,
   settingsSetLoadRemoteImages,
+  settingsSetUndoSend,
 } from "../ipc/settings";
 import type { InboxCategory, InboxLayout, Settings } from "../ipc/settings";
 
-type InboxSettings = Pick<Settings, "inboxLayout" | "hiddenCategories" | "loadRemoteImages">;
+/** Mail preferences; the theme has its own provider. */
+type InboxSettings = Pick<
+  Settings,
+  "inboxLayout" | "hiddenCategories" | "loadRemoteImages" | "undoSendSeconds"
+>;
 
 interface InboxSettingsValue extends InboxSettings {
   /** All persist in Rust and reject if saving fails; the old choice stays. */
   setLayout: (layout: InboxLayout) => Promise<void>;
   setHidden: (hidden: InboxCategory[]) => Promise<void>;
   setLoadImages: (load: boolean) => Promise<void>;
+  setUndoSend: (seconds: number) => Promise<void>;
 }
 
 const Context = createContext<InboxSettingsValue | null>(null);
@@ -54,16 +60,22 @@ export function InboxSettingsProvider({
     setSettings(await settingsSetLoadRemoteImages(load));
   }, []);
 
+  const setUndoSend = useCallback(async (seconds: number) => {
+    setSettings(await settingsSetUndoSend(seconds));
+  }, []);
+
   const value = useMemo(
     () => ({
       inboxLayout: settings.inboxLayout,
       hiddenCategories: settings.hiddenCategories,
       loadRemoteImages: settings.loadRemoteImages,
+      undoSendSeconds: settings.undoSendSeconds,
       setLayout,
       setHidden,
       setLoadImages,
+      setUndoSend,
     }),
-    [settings, setLayout, setHidden, setLoadImages],
+    [settings, setLayout, setHidden, setLoadImages, setUndoSend],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

@@ -1,0 +1,151 @@
+import { useEffect, useRef, useState } from "react";
+import type { KeyboardEvent } from "react";
+import type { AccountSummary } from "../ipc/accounts";
+import { strings } from "../i18n/strings";
+import { Banner } from "../ui/Banner";
+import { Button } from "../ui/Button";
+import { ConfirmDialog } from "../ui/ConfirmDialog";
+import { changed } from "./draft";
+import type { Draft } from "./draft";
+
+interface ComposeWindowProps {
+  draft: Draft;
+  /** Accounts that can send. */
+  senders: readonly AccountSummary[];
+  sendBlocked: boolean;
+  onChange: (draft: Draft) => void;
+  onSend: (draft: Draft) => void;
+  onDiscard: () => void;
+}
+
+/** Not modal: mail can still be read while writing. */
+export function ComposeWindow({
+  draft,
+  senders,
+  sendBlocked,
+  onChange,
+  onSend,
+  onDiscard,
+}: ComposeWindowProps) {
+  const [copies, setCopies] = useState(draft.cc !== "" || draft.bcc !== "");
+  const [asking, setAsking] = useState(false);
+  const to = useRef<HTMLInputElement>(null);
+  const body = useRef<HTMLTextAreaElement>(null);
+  const sender = senders.find((a) => a.id === draft.accountId);
+  const addressed = [draft.to, draft.cc, draft.bcc].some((f) => f.includes("@"));
+  const ready = addressed && sender !== undefined && !sendBlocked;
+
+  // Where the writing starts: the recipients, or above the quoted message.
+  const replying = useRef(draft.kind === "reply");
+  useEffect(() => {
+    if (replying.current) {
+      body.current?.focus();
+      body.current?.setSelectionRange(0, 0);
+    } else {
+      to.current?.focus();
+    }
+  }, []);
+
+  const set = (patch: Partial<Draft>) => onChange(changed(draft, patch));
+
+  function onKeyDown(e: KeyboardEvent) {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && ready && !asking) {
+      e.preventDefault();
+      onSend(draft);
+    }
+  }
+
+  const field = (name: "to" | "cc" | "bcc" | "subject", label: string) => (
+    <label className="rl-compose__field">
+      <span className="rl-body-sm rl-muted">{label}</span>
+      <input
+        ref={name === "to" ? to : undefined}
+        value={draft[name]}
+        onChange={(e) => set({ [name]: e.target.value })}
+      />
+    </label>
+  );
+
+  const title =
+    draft.kind === "reply"
+      ? strings.compose.reply
+      : draft.kind === "forward"
+        ? strings.compose.forward
+        : strings.compose.newMessage;
+
+  return (
+    <div className="rl-compose" role="dialog" aria-label={title} onKeyDown={onKeyDown}>
+      <h2 className="rl-title-md rl-compose__title">{title}</h2>
+
+      {draft.mayHaveSent ? <Banner tone="warning">{strings.compose.mayHaveSent}</Banner> : null}
+      {sender ? null : <Banner tone="error">{strings.compose.senderUnavailable}</Banner>}
+
+      {/* The sending account is always named. A reply keeps the conversation's own. */}
+      <label className="rl-compose__field">
+        <span className="rl-body-sm rl-muted">{strings.compose.from}</span>
+        {draft.kind === "new" ? (
+          <select
+            value={draft.accountId}
+            onChange={(e) => set({ accountId: Number(e.target.value) })}
+          >
+            {senders.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.email}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <output className="rl-body-md">{sender?.email}</output>
+        )}
+      </label>
+      {field("to", strings.compose.to)}
+      {copies ? (
+        <>
+          {field("cc", strings.compose.cc)}
+          {field("bcc", strings.compose.bcc)}
+        </>
+      ) : (
+        <button
+          type="button"
+          className="rl-compose__copies rl-body-sm"
+          onClick={() => setCopies(true)}
+        >
+          {strings.compose.addCopies}
+        </button>
+      )}
+      {field("subject", strings.compose.subject)}
+
+      <textarea
+        ref={body}
+        className="rl-compose__body rl-body-md"
+        aria-label={strings.compose.message}
+        value={draft.body}
+        onChange={(e) => set({ body: e.target.value })}
+      />
+
+      <p className="rl-body-sm rl-muted rl-compose__note">
+        {draft.kind === "forward" ? `${strings.compose.noAttachments} ` : ""}
+        {strings.compose.notSaved}
+      </p>
+
+      <div className="rl-compose__actions">
+        <Button variant="primary" disabled={!ready} onClick={() => onSend(draft)}>
+          {strings.compose.send}
+        </Button>
+        <Button variant="ghost" onClick={() => (draft.edited ? setAsking(true) : onDiscard())}>
+          {strings.compose.discard}
+        </Button>
+      </div>
+
+      <ConfirmDialog
+        open={asking}
+        destructive
+        title={strings.compose.discardTitle}
+        description={strings.compose.discardBody}
+        confirmLabel={strings.compose.discard}
+        onCancel={() => setAsking(false)}
+        onConfirm={onDiscard}
+      />
+    </div>
+  );
+}

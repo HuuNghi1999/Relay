@@ -18,6 +18,7 @@ pub mod cost {
     pub const THREAD_FULL: u32 = 120;
     /// Label and Trash changes. Assumed no dearer than reading a row.
     pub const CHANGE: u32 = 40;
+    pub const SEND: u32 = 100;
 }
 
 const WINDOW: Duration = Duration::from_secs(60);

@@ -706,6 +706,145 @@
     max-width: 96px;
   }
 }
+.rl-compose {
+  position: fixed;
+  right: var(--rl-gutter-md);
+  bottom: var(--rl-gutter-md);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: var(--rl-gutter-2xs);
+  width: min(560px, calc(100vw - 32px));
+  height: min(600px, calc(100vh - 80px));
+  padding: var(--rl-gutter-sm);
+  overflow-y: auto;
+  border: 1px solid var(--rl-outline-variant);
+  border-radius: var(--rl-radius-md);
+  background: var(--rl-surface-container-low);
+  color: var(--rl-on-surface);
+  box-shadow: 0 10px 32px rgb(0 0 0 / 28%);
+}
+.rl-compose__title,
+.rl-compose__note {
+  margin: 0;
+}
+.rl-compose__field {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  align-items: center;
+  gap: var(--rl-gutter-xs);
+}
+.rl-compose__field input,
+.rl-compose__field select,
+.rl-compose__body {
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--rl-outline-variant);
+  border-radius: var(--rl-radius);
+  background: var(--rl-surface-container-lowest);
+  color: var(--rl-on-surface);
+  font: inherit;
+}
+.rl-compose__copies {
+  align-self: flex-end;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--rl-primary);
+  cursor: pointer;
+}
+.rl-compose__body {
+  flex: 1;
+  min-height: 160px;
+  resize: none;
+}
+.rl-compose__actions {
+  display: flex;
+  gap: var(--rl-gutter-xs);
+}
+/* The send notice: inverted so it stands out from the mail behind it. */
+.rl-outbox {
+  position: fixed;
+  bottom: var(--rl-gutter-lg);
+  left: 50%;
+  z-index: 30;
+  width: min(560px, calc(100vw - 32px));
+  overflow: hidden;
+  transform: translateX(-50%);
+  border-radius: var(--rl-radius-md);
+  background: var(--rl-inverse-surface);
+  color: var(--rl-inverse-on-surface);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 28%);
+  animation: rl-outbox-in 180ms ease-out;
+}
+.rl-outbox__row {
+  display: flex;
+  align-items: center;
+  gap: var(--rl-gutter-sm);
+  min-height: 48px;
+  padding: var(--rl-gutter-xs) var(--rl-gutter-md);
+}
+.rl-outbox__icon {
+  flex: none;
+}
+.rl-outbox__text {
+  flex: 1;
+}
+.rl-outbox--sent .rl-outbox__icon {
+  color: var(--rl-inverse-success);
+}
+.rl-outbox__undo,
+.rl-outbox__close {
+  display: inline-flex;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--rl-radius);
+  background: transparent;
+  cursor: pointer;
+}
+.rl-outbox__undo {
+  color: var(--rl-inverse-primary);
+}
+.rl-outbox__close {
+  color: inherit;
+}
+.rl-outbox__undo:hover,
+.rl-outbox__close:hover {
+  background: rgb(128 128 128 / 22%);
+}
+.rl-outbox__progress {
+  height: 3px;
+  background: var(--rl-inverse-primary);
+  transition: width 1s linear;
+}
+/* Anything needing the user is tinted and outlined instead. */
+.rl-outbox--failed {
+  border: 2px solid var(--rl-error);
+  background: var(--rl-error-container);
+  color: var(--rl-on-error-container);
+}
+.rl-outbox--unknown {
+  border: 2px solid var(--rl-warning);
+  background: var(--rl-warning-container);
+  color: var(--rl-on-surface);
+}
+.rl-outbox--unknown .rl-outbox__icon {
+  color: var(--rl-warning);
+}
+@keyframes rl-outbox-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 12px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rl-outbox {
+    animation: none;
+  }
+  .rl-outbox__progress {
+    transition: none;
+  }
+}
 .rl-more {
   display: flex;
   justify-content: center;

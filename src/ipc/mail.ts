@@ -1,5 +1,10 @@
 import { call } from "./client";
+import type { ComposeMode } from "./generated/ComposeMode";
 import type { InboxCategory } from "./generated/InboxCategory";
+import type { MailOutgoing } from "./generated/MailOutgoing";
+import type { MailPrefill } from "./generated/MailPrefill";
+import type { MailReplyRef } from "./generated/MailReplyRef";
+import type { SendResult } from "./generated/SendResult";
 import type { MailboxRef } from "./generated/MailboxRef";
 import type { MailCategoryCount } from "./generated/MailCategoryCount";
 import type { MailCursor } from "./generated/MailCursor";
@@ -11,6 +16,11 @@ import type { MailThreadSummary } from "./generated/MailThreadSummary";
 import type { ThreadAction } from "./generated/ThreadAction";
 
 export type {
+  ComposeMode,
+  MailOutgoing,
+  MailPrefill,
+  MailReplyRef,
+  SendResult,
   MailboxRef,
   MailCategoryCount,
   MailCursor,
@@ -56,5 +66,15 @@ export const mailThreadSetCategory = (
   threadId: string,
   category: InboxCategory,
 ) => call<null>("mail_thread_set_category", { accountId, threadId, category });
+
+export const mailComposePrefill = (
+  accountId: number,
+  threadId: string,
+  messageId: string,
+  mode: ComposeMode,
+) => call<MailPrefill>("mail_compose_prefill", { accountId, threadId, messageId, mode });
+
+export const mailSend = (accountId: number, message: MailOutgoing) =>
+  call<SendResult>("mail_send", { accountId, message });
 
 export const mailOpenLink = (url: string) => call<null>("mail_open_link", { url });

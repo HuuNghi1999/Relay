@@ -74,6 +74,18 @@ pub async fn settings_set_hidden_categories(
 }
 
 #[tauri::command]
+pub async fn settings_set_undo_send(
+    app: AppHandle,
+    db: State<'_, Db>,
+    seconds: u32,
+) -> Result<Settings, AppError> {
+    save(&app, &db, move |c| {
+        settings::save_undo_send_seconds(c, seconds)
+    })
+    .await
+}
+
+#[tauri::command]
 pub async fn settings_set_load_remote_images(
     app: AppHandle,
     db: State<'_, Db>,

@@ -2,6 +2,7 @@ import { lazy, Suspense, useState } from "react";
 import { useAccounts } from "./accounts/AccountsProvider";
 import { ConnectDialog } from "./accounts/ConnectDialog";
 import type { Selection } from "./accounts/selection";
+import { ComposeProvider } from "./compose/ComposeProvider";
 import { strings } from "./i18n/strings";
 import { useMailInfo } from "./mail/useMailInfo";
 import { MailView } from "./shell/MailView";
@@ -41,49 +42,51 @@ export default function App() {
   const shown: View = view.kind === "label" && view.accountId !== selection ? DEFAULT_VIEW : view;
 
   return (
-    <div className="rl-app">
-      <TitleBar
-        accountLabel={accountLabel}
-        syncLabel={needsReconnect ? strings.sync.reconnect : strings.sync.idle}
-        syncTone={needsReconnect ? "warning" : "neutral"}
-      />
-      <div className={`rl-workspace ${collapsed ? "rl-workspace--collapsed" : ""}`}>
-        <Sidebar
-          view={shown}
-          info={info}
-          onNavigate={setView}
-          collapsed={collapsed}
-          onToggleCollapsed={() => setCollapsed((c) => !c)}
-          showDiagnostics={Diagnostics !== null}
-          selection={selection}
-          onSelect={setChosen}
+    <ComposeProvider defaultAccountId={current?.id ?? null}>
+      <div className="rl-app">
+        <TitleBar
+          accountLabel={accountLabel}
+          syncLabel={needsReconnect ? strings.sync.reconnect : strings.sync.idle}
+          syncTone={needsReconnect ? "warning" : "neutral"}
         />
-        <main className="rl-main">
-          {shown.kind === "mailbox" ? (
-            <MailView
-              mailbox={{ kind: shown.id }}
-              title={mailboxLabel(shown.id)}
-              onMailChanged={mailChanged}
-              selection={selection}
-            />
-          ) : null}
-          {shown.kind === "label" ? (
-            <MailView
-              mailbox={{ kind: "label", id: shown.id }}
-              title={shown.name}
-              onMailChanged={mailChanged}
-              selection={selection}
-            />
-          ) : null}
-          {view.kind === "settings" ? <SettingsView /> : null}
-          {view.kind === "diagnostics" && Diagnostics ? (
-            <Suspense fallback={<LoadingState title={strings.common.loading} />}>
-              <Diagnostics />
-            </Suspense>
-          ) : null}
-        </main>
+        <div className={`rl-workspace ${collapsed ? "rl-workspace--collapsed" : ""}`}>
+          <Sidebar
+            view={shown}
+            info={info}
+            onNavigate={setView}
+            collapsed={collapsed}
+            onToggleCollapsed={() => setCollapsed((c) => !c)}
+            showDiagnostics={Diagnostics !== null}
+            selection={selection}
+            onSelect={setChosen}
+          />
+          <main className="rl-main">
+            {shown.kind === "mailbox" ? (
+              <MailView
+                mailbox={{ kind: shown.id }}
+                title={mailboxLabel(shown.id)}
+                onMailChanged={mailChanged}
+                selection={selection}
+              />
+            ) : null}
+            {shown.kind === "label" ? (
+              <MailView
+                mailbox={{ kind: "label", id: shown.id }}
+                title={shown.name}
+                onMailChanged={mailChanged}
+                selection={selection}
+              />
+            ) : null}
+            {view.kind === "settings" ? <SettingsView /> : null}
+            {view.kind === "diagnostics" && Diagnostics ? (
+              <Suspense fallback={<LoadingState title={strings.common.loading} />}>
+                <Diagnostics />
+              </Suspense>
+            ) : null}
+          </main>
+        </div>
+        <ConnectDialog />
       </div>
-      <ConnectDialog />
-    </div>
+    </ComposeProvider>
   );
 }

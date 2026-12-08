@@ -50,6 +50,8 @@ pub enum AppError {
     Google(String),
     /// Gmail is still refusing requests for being too frequent.
     RateLimited,
+    /// Gmail answered that it did not take the message.
+    SendRejected,
     Cancelled,
     ConnectInProgress,
     SignInNotConfigured,
@@ -69,6 +71,7 @@ impl AppError {
             AppError::Network => ErrorCode::NetworkUnavailable,
             AppError::Google(_) => ErrorCode::GmailApi,
             AppError::RateLimited => ErrorCode::RateLimited,
+            AppError::SendRejected => ErrorCode::SendFailed,
             AppError::Cancelled => ErrorCode::Cancelled,
             AppError::ConnectInProgress => ErrorCode::ConnectInProgress,
             AppError::SignInNotConfigured => ErrorCode::SignInNotConfigured,
@@ -89,6 +92,9 @@ impl AppError {
             AppError::Network => "Could not reach Google. Check your connection.",
             AppError::Google(_) => "Google returned an error. Try again.",
             AppError::RateLimited => "Gmail is limiting requests. Wait a moment, then try again.",
+            AppError::SendRejected => {
+                "Gmail did not accept this message. Check the recipients, then try again."
+            }
             AppError::Cancelled => "Sign-in was cancelled.",
             AppError::ConnectInProgress => "Another sign-in is already in progress.",
             AppError::SignInNotConfigured => "Google sign-in is not configured in this build.",

@@ -39,6 +39,9 @@
   --rl-outline-variant: #c3c6d7;
   --rl-inverse-surface: #2e3039;
   --rl-inverse-on-surface: #f0f0fb;
+  /* Not in the design export: accents readable on the inverse surface. */
+  --rl-inverse-primary: #b4c5ff;
+  --rl-inverse-success: #4ade80;
   --rl-overlay-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
 
   /* Thread rows: unread and read differ by background, text and weight. */
@@ -92,6 +95,8 @@
   --rl-outline-variant: #434655;
   --rl-inverse-surface: #e1e2ed;
   --rl-inverse-on-surface: #2e3039;
+  --rl-inverse-primary: #004ac6;
+  --rl-inverse-success: #15803d;
   --rl-overlay-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
 
   --rl-row-unread-bg: #1d1f27;

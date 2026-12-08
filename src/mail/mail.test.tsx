@@ -16,6 +16,8 @@ vi.mock("../ipc/mail", () => ({
   mailThreadAct: vi.fn(() => Promise.resolve(null)),
   mailThreadLabels: vi.fn(() => Promise.resolve(null)),
   mailThreadSetCategory: vi.fn(() => Promise.resolve(null)),
+  mailComposePrefill: vi.fn(),
+  mailSend: vi.fn(),
   mailInfo: vi.fn(),
   mailCategoryCounts: vi.fn(),
   mailOpenLink: vi.fn(() => Promise.resolve(null)),
@@ -26,6 +28,7 @@ vi.mock("../ipc/settings", () => ({
   settingsSetInboxLayout: vi.fn(),
   settingsSetHiddenCategories: vi.fn(),
   settingsSetLoadRemoteImages: vi.fn(),
+  settingsSetUndoSend: vi.fn(),
 }));
 vi.mock("../ipc/windowControls", () => ({
   windowControls: {
@@ -53,11 +56,13 @@ const ONE_LIST = {
   inboxLayout: "single",
   hiddenCategories: [],
   loadRemoteImages: false,
+  undoSendSeconds: 0,
 } satisfies Partial<Settings>;
 const TABS = {
   inboxLayout: "categories",
   hiddenCategories: [],
   loadRemoteImages: false,
+  undoSendSeconds: 0,
 } satisfies Partial<Settings>;
 
 const account = (id: number): AccountSummary => ({
@@ -105,7 +110,10 @@ const answers =
   (accountId: number | null): Promise<MailPage> =>
     Promise.resolve(page({ threads: rows[accountId ?? 0] ?? [] }));
 
-type Inbox = Pick<Settings, "inboxLayout" | "hiddenCategories" | "loadRemoteImages">;
+type Inbox = Pick<
+  Settings,
+  "inboxLayout" | "hiddenCategories" | "loadRemoteImages" | "undoSendSeconds"
+>;
 
 function renderApp(inbox: Inbox = ONE_LIST) {
   installMatchMedia(false);
@@ -351,6 +359,30 @@ describe("reading", () => {
     return screen.findByRole("region", { name: "Message from Your Bank" });
   }
 
+  it("replies to the newest message from the account that holds it", async () => {
+    vi.mocked(mailIpc.mailComposePrefill).mockResolvedValue({
+      to: "attacker@evil.test",
+      cc: "",
+      subject: "Re: Subject a",
+      body: "",
+    });
+    await open();
+    await userEvent.click(screen.getByRole("button", { name: "Reply" }));
+    expect(mailIpc.mailComposePrefill).toHaveBeenCalledWith(1, "a", "m1", "reply");
+    expect(await screen.findByRole("dialog", { name: "Reply" })).toHaveTextContent(
+      "user1@example.test",
+    );
+  });
+
+  it("offers no reply or forward for spam", async () => {
+    const thread = await mailIpc.mailThreadGet(1, "a", [], true);
+    vi.mocked(mailIpc.mailThreadGet).mockResolvedValue({ ...thread, spam: true });
+    await open();
+    for (const name of ["Reply", "Reply all", "Forward"]) {
+      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    }
+  });
+
   it("always shows the real sender address and the owning account", async () => {
     const message = await open();
     expect(message).toHaveTextContent("<attacker@evil.test>");
@@ -516,6 +548,7 @@ describe("inbox categories", () => {
       inboxLayout: "categories",
       hiddenCategories: [],
       loadRemoteImages: true,
+      undoSendSeconds: 10,
     });
     renderApp(TABS);
     await userEvent.click(screen.getByRole("button", { name: "Settings" }));
@@ -533,6 +566,7 @@ describe("inbox categories", () => {
       inboxLayout: "categories",
       hiddenCategories: ["social"],
       loadRemoteImages: false,
+      undoSendSeconds: 10,
     });
     renderApp(TABS);
     await userEvent.click(screen.getByRole("button", { name: "Settings" }));

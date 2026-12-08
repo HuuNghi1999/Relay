@@ -10,6 +10,9 @@ const THEME_KEY: &str = "theme";
 const LAYOUT_KEY: &str = "inbox_layout";
 const HIDDEN_KEY: &str = "inbox_hidden_categories";
 const IMAGES_KEY: &str = "load_remote_images";
+const UNDO_KEY: &str = "undo_send_seconds";
+/// The delays offered; 0 sends at once.
+pub const UNDO_SEND_CHOICES: [u32; 4] = [0, 5, 10, 30];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
@@ -124,6 +127,8 @@ pub struct Settings {
     pub hidden_categories: Vec<InboxCategory>,
     /// Off by default: loading tells the sender the message was opened.
     pub load_remote_images: bool,
+    /// How long a message is held so that sending can be undone.
+    pub undo_send_seconds: u32,
 }
 
 impl Default for Settings {
@@ -133,6 +138,7 @@ impl Default for Settings {
             inbox_layout: InboxLayout::Categories,
             hidden_categories: Vec::new(),
             load_remote_images: false,
+            undo_send_seconds: 10,
         }
     }
 }
@@ -175,11 +181,16 @@ pub fn load(conn: &Connection) -> Result<Settings, AppError> {
     };
     // Anything but an exact "true" keeps images blocked.
     let load_remote_images = read(conn, IMAGES_KEY)?.as_deref() == Some("true");
+    let undo_send_seconds = read(conn, UNDO_KEY)?
+        .and_then(|v| v.parse().ok())
+        .filter(|v| UNDO_SEND_CHOICES.contains(v))
+        .unwrap_or(defaults.undo_send_seconds);
     Ok(Settings {
         theme,
         inbox_layout,
         hidden_categories,
         load_remote_images,
+        undo_send_seconds,
     })
 }
 
@@ -201,6 +212,13 @@ pub fn save_hidden_categories(conn: &Connection, hidden: &[InboxCategory]) -> Re
 
 pub fn save_load_remote_images(conn: &Connection, load: bool) -> Result<(), AppError> {
     write(conn, IMAGES_KEY, if load { "true" } else { "false" })
+}
+
+pub fn save_undo_send_seconds(conn: &Connection, seconds: u32) -> Result<(), AppError> {
+    if !UNDO_SEND_CHOICES.contains(&seconds) {
+        return Err(AppError::InvalidInput("Unknown Undo Send delay."));
+    }
+    write(conn, UNDO_KEY, &seconds.to_string())
 }
 
 #[cfg(test)]
@@ -270,6 +288,17 @@ mod tests {
         assert!(!load(&c).unwrap().load_remote_images);
         write(&c, IMAGES_KEY, "yes").unwrap();
         assert!(!load(&c).unwrap().load_remote_images);
+    }
+
+    #[test]
+    fn undo_send_defaults_to_ten_seconds_and_accepts_only_the_choices() {
+        let c = conn();
+        assert_eq!(load(&c).unwrap().undo_send_seconds, 10);
+        save_undo_send_seconds(&c, 0).unwrap();
+        assert_eq!(load(&c).unwrap().undo_send_seconds, 0);
+        assert!(save_undo_send_seconds(&c, 7).is_err());
+        write(&c, UNDO_KEY, "999").unwrap();
+        assert_eq!(load(&c).unwrap().undo_send_seconds, 10);
     }
 
     #[test]

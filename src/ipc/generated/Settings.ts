@@ -7,4 +7,8 @@ export type Settings = { theme: Theme, inboxLayout: InboxLayout, hiddenCategorie
 /**
  * Off by default: loading tells the sender the message was opened.
  */
-loadRemoteImages: boolean, };
+loadRemoteImages: boolean, 
+/**
+ * How long a message is held so that sending can be undone.
+ */
+undoSendSeconds: number, };

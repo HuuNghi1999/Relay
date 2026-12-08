@@ -1,7 +1,8 @@
 import { useEffect, useRef } from "react";
 
 /** Controls in which these keys mean something else. */
-const TYPING = "textarea, select, [contenteditable=true], input:not([type=checkbox]), dialog";
+const TYPING =
+  "textarea, select, [contenteditable=true], input:not([type=checkbox]), [role$=dialog]";
 
 const visibleRows = () => [
   ...document.querySelectorAll<HTMLElement>(".rl-main__scroll:not([hidden]) [data-row]"),

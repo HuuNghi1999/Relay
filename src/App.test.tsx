@@ -35,7 +35,12 @@ function renderApp() {
   render(
     <ThemeProvider initial={{ theme: "system" }}>
       <InboxSettingsProvider
-        initial={{ inboxLayout: "single", hiddenCategories: [], loadRemoteImages: false }}
+        initial={{
+          inboxLayout: "single",
+          hiddenCategories: [],
+          loadRemoteImages: false,
+          undoSendSeconds: 10,
+        }}
       >
         <AccountsProvider>
           <App />

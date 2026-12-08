@@ -404,6 +404,123 @@ pub async fn mail_category_counts(
         .collect())
 }
 
+#[derive(Debug, Clone, Copy, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum ComposeMode {
+    Reply,
+    ReplyAll,
+    Forward,
+}
+
+#[derive(Debug, Serialize, TS)]
+#[ts(export)]
+pub struct MailPrefill {
+    pub to: String,
+    pub cc: String,
+    pub subject: String,
+    pub body: String,
+}
+
+#[derive(Debug, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct MailReplyRef {
+    pub thread_id: String,
+    pub message_id: String,
+}
+
+#[derive(Debug, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct MailOutgoing {
+    /// Stays the same across retries of one message.
+    pub client_id: String,
+    pub to: String,
+    pub cc: String,
+    pub bcc: String,
+    pub subject: String,
+    pub body: String,
+    pub reply_to: Option<MailReplyRef>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum SendResult {
+    Sent,
+    Unknown,
+}
+
+#[tauri::command]
+pub async fn mail_compose_prefill(
+    service: Service<'_>,
+    account_id: i64,
+    thread_id: String,
+    message_id: String,
+    mode: ComposeMode,
+) -> Result<MailPrefill, AppError> {
+    valid_id(&thread_id)?;
+    valid_id(&message_id)?;
+    let mode = match mode {
+        ComposeMode::Reply => mail::compose::Mode::Reply,
+        ComposeMode::ReplyAll => mail::compose::Mode::ReplyAll,
+        ComposeMode::Forward => mail::compose::Mode::Forward,
+    };
+    let p = service
+        .prefill(account_id, &thread_id, &message_id, mode)
+        .await?;
+    Ok(MailPrefill {
+        to: p.to,
+        cc: p.cc,
+        subject: p.subject,
+        body: p.body,
+    })
+}
+
+/// The identifier ends up in a mail header, so it is kept very plain.
+fn valid_client_id(id: &str) -> Result<(), AppError> {
+    let ok =
+        (8..=64).contains(&id.len()) && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+    ok.then_some(())
+        .ok_or(AppError::InvalidInput("Invalid message identifier."))
+}
+
+#[tauri::command]
+pub async fn mail_send(
+    service: Service<'_>,
+    account_id: i64,
+    message: MailOutgoing,
+) -> Result<SendResult, AppError> {
+    valid_client_id(&message.client_id)?;
+    let reply_to = match message.reply_to {
+        Some(reply) => {
+            valid_id(&reply.thread_id)?;
+            valid_id(&reply.message_id)?;
+            Some((reply.thread_id, reply.message_id))
+        }
+        None => None,
+    };
+    let outcome = service
+        .send(
+            account_id,
+            mail::SendRequest {
+                client_id: message.client_id,
+                to: message.to,
+                cc: message.cc,
+                bcc: message.bcc,
+                subject: message.subject,
+                body: message.body,
+                reply_to,
+            },
+        )
+        .await?;
+    Ok(match outcome {
+        mail::SendOutcome::Sent => SendResult::Sent,
+        mail::SendOutcome::Unknown => SendResult::Unknown,
+    })
+}
+
 /// Links from mail may only open web pages or a mail address.
 fn checked_link(url: &str) -> Result<url::Url, AppError> {
     let parsed = url::Url::parse(url).map_err(|_| AppError::InvalidInput("Invalid link."))?;

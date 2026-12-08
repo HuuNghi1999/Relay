@@ -1,6 +1,7 @@
 import { PanelLeft, Pencil, Settings, Wrench } from "lucide-react";
 import { AccountSwitcher } from "../accounts/AccountSwitcher";
 import type { Selection } from "../accounts/selection";
+import { useCompose } from "../compose/ComposeProvider";
 import type { MailInfo } from "../ipc/mail";
 import { strings } from "../i18n/strings";
 import { Badge } from "../ui/Badge";
@@ -31,6 +32,7 @@ export function Sidebar({
   selection,
   onSelect,
 }: SidebarProps) {
+  const { canCompose, blockedReason, compose } = useCompose();
   const settingsView: View = { kind: "settings" };
   const diagnosticsView: View = { kind: "diagnostics" };
 
@@ -42,8 +44,9 @@ export function Sidebar({
             variant="primary"
             icon={<Pencil size={16} />}
             shortcut="C"
-            disabled
-            title={strings.nav.composeDisabled}
+            disabled={!canCompose}
+            title={blockedReason}
+            onClick={compose}
           >
             {strings.nav.compose}
           </Button>

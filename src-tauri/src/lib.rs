@@ -77,6 +77,8 @@ pub fn run() {
         commands::mail::mail_thread_act,
         commands::mail::mail_thread_labels,
         commands::mail::mail_thread_set_category,
+        commands::mail::mail_compose_prefill,
+        commands::mail::mail_send,
         commands::mail::mail_info,
         commands::mail::mail_category_counts,
         commands::mail::mail_open_link,
@@ -85,6 +87,7 @@ pub fn run() {
         commands::settings::settings_set_inbox_layout,
         commands::settings::settings_set_hidden_categories,
         commands::settings::settings_set_load_remote_images,
+        commands::settings::settings_set_undo_send,
         spikes::commands::spike_credential_manager,
         spikes::commands::spike_sqlite,
         spikes::commands::spike_toast,
@@ -105,6 +108,8 @@ pub fn run() {
         commands::mail::mail_thread_act,
         commands::mail::mail_thread_labels,
         commands::mail::mail_thread_set_category,
+        commands::mail::mail_compose_prefill,
+        commands::mail::mail_send,
         commands::mail::mail_info,
         commands::mail::mail_category_counts,
         commands::mail::mail_open_link,
@@ -113,6 +118,7 @@ pub fn run() {
         commands::settings::settings_set_inbox_layout,
         commands::settings::settings_set_hidden_categories,
         commands::settings::settings_set_load_remote_images,
+        commands::settings::settings_set_undo_send,
     ]);
 
     builder

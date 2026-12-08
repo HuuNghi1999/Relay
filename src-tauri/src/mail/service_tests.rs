@@ -46,7 +46,14 @@ fn route(request: &str, broken_b: bool) -> (u16, String) {
             r#"{"labels":[{"id":"INBOX","name":"INBOX","type":"system"},{"id":"L2","name":"zeta","type":"user"},{"id":"L1","name":"Alpha","type":"user"}]}"#.into(),
         );
     }
+    // Account B's sending breaks half way: no clear answer.
+    if line.starts_with("POST /gmail/messages/send ") && !is_a {
+        return (500, "{}".into());
+    }
     if line.starts_with("POST /gmail/") {
+        return (200, "{}".into());
+    }
+    if line.contains("rfc822msgid") {
         return (200, "{}".into());
     }
     if line.contains("/threads?") {
@@ -471,4 +478,78 @@ async fn user_labels_can_be_changed_but_system_labels_cannot() {
         assert!(refused.is_err(), "{system}");
     }
     assert_eq!(f.server.requests().len(), calls, "nothing was sent");
+}
+
+fn letter(client_id: &str) -> SendRequest {
+    SendRequest {
+        client_id: client_id.into(),
+        to: "friend@example.test".into(),
+        cc: String::new(),
+        bcc: String::new(),
+        subject: "Hello".into(),
+        body: "Hi".into(),
+        reply_to: None,
+    }
+}
+
+fn sends(server: &TestServer) -> Vec<String> {
+    server
+        .requests()
+        .into_iter()
+        .filter(|r| r.starts_with("POST /gmail/messages/send "))
+        .collect()
+}
+
+#[tokio::test]
+async fn a_message_is_sent_from_its_account_only_once() {
+    let f = fixture(false).await;
+    for _ in 0..2 {
+        let outcome = f.mail.send(f.a, letter("client-0001")).await.unwrap();
+        assert_eq!(outcome, SendOutcome::Sent);
+    }
+    let sent = sends(&f.server);
+    assert_eq!(sent.len(), 1);
+    assert!(sent[0].to_ascii_lowercase().contains("bearer at-a"));
+}
+
+#[tokio::test]
+async fn an_unclear_answer_is_reported_and_checked_before_any_retry() {
+    let f = fixture(false).await;
+    let outcome = f.mail.send(f.b, letter("client-0002")).await.unwrap();
+    assert_eq!(outcome, SendOutcome::Unknown);
+    assert_eq!(sends(&f.server).len(), 1, "never repeated on its own");
+
+    let before = f.server.requests().len();
+    f.mail.send(f.b, letter("client-0002")).await.unwrap();
+    let after: Vec<_> = f.server.requests().split_off(before);
+    assert!(after[0].contains("rfc822msgid"), "{after:?}");
+    assert_eq!(sends(&f.server).len(), 2);
+}
+
+#[tokio::test]
+async fn a_reply_stays_in_its_conversation() {
+    let f = fixture(false).await;
+    let reply = SendRequest {
+        reply_to: Some(("a1".into(), "m-a1".into())),
+        ..letter("client-0003")
+    };
+    f.mail.send(f.a, reply).await.unwrap();
+    assert!(sends(&f.server)[0].contains(r#""threadId":"a1""#));
+}
+
+#[tokio::test]
+async fn nothing_is_sent_for_bad_input_or_an_unknown_account() {
+    let f = fixture(false).await;
+    let nobody = SendRequest {
+        to: String::new(),
+        ..letter("client-0004")
+    };
+    assert!(f.mail.send(f.a, nobody).await.is_err());
+    assert!(f.mail.send(999, letter("client-0005")).await.is_err());
+    let spam = f
+        .mail
+        .prefill(f.a, "s1", "m-s1", compose::Mode::Reply)
+        .await;
+    assert!(spam.is_err());
+    assert!(sends(&f.server).is_empty());
 }

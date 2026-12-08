@@ -37,6 +37,7 @@ describe("SettingsView appearance", () => {
       inboxLayout: "categories",
       hiddenCategories: [],
       loadRemoteImages: false,
+      undoSendSeconds: 10,
     });
     renderSettings("system");
     await userEvent.click(screen.getByRole("radio", { name: /Light mode/ }));

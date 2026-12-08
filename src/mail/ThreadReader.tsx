@@ -1,9 +1,12 @@
 import {
   Archive,
   ArrowLeft,
+  Forward,
   Inbox,
   Mail,
   Paperclip,
+  Reply,
+  ReplyAll,
   ShieldAlert,
   ShieldCheck,
   Star,
@@ -13,9 +16,11 @@ import {
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { AccountDot } from "../accounts/AccountDot";
+import { useCompose } from "../compose/ComposeProvider";
 import { strings } from "../i18n/strings";
 import { IpcError } from "../ipc/client";
 import { mailOpenLink, mailThreadGet } from "../ipc/mail";
+import type { ComposeMode } from "../ipc/mail";
 import type { MailThread, ThreadAction } from "../ipc/mail";
 import { Banner } from "../ui/Banner";
 import { Button } from "../ui/Button";
@@ -67,6 +72,7 @@ export function ThreadReader({
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const markedRead = useRef(false);
+  const { answer } = useCompose();
   const acted = useRef(onActed);
   useEffect(() => {
     acted.current = onActed;
@@ -113,6 +119,18 @@ export function ThreadReader({
       setActionError(e instanceof IpcError ? e.message : strings.mail.actionFailed);
     } finally {
       setBusy(false);
+    }
+  }
+
+  /** Answers the newest message, always from the account that holds it. */
+  async function write(mode: ComposeMode, thread: MailThread) {
+    const last = thread.messages[thread.messages.length - 1];
+    if (!last) return;
+    setActionError(null);
+    try {
+      await answer(mode, { accountId, threadId, messageId: last.id });
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : strings.compose.startFailed);
     }
   }
 
@@ -255,6 +273,25 @@ export function ThreadReader({
               </section>
             );
           })}
+          {state.thread.spam ? null : (
+            <div className="rl-reader__actions">
+              {(
+                [
+                  ["reply", strings.compose.reply, <Reply key="i" size={16} />],
+                  ["reply_all", strings.compose.replyAll, <ReplyAll key="i" size={16} />],
+                  ["forward", strings.compose.forward, <Forward key="i" size={16} />],
+                ] as const
+              ).map(([mode, label, icon]) => (
+                <Button
+                  key={mode}
+                  icon={icon}
+                  onClick={() => state.status === "ready" && void write(mode, state.thread)}
+                >
+                  {label}
+                </Button>
+              ))}
+            </div>
+          )}
         </>
       ) : null}
 

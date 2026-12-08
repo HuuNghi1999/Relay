@@ -69,6 +69,9 @@ Acceptance:
 
 ## M4 — Compose, drafts, and attachments
 
+Progress: M4a (compose, reply, forward, send, Undo Send) is built; drafts and attachments are not. See
+`docs/M4_NOTES.md`.
+
 Goals:
 - Compose and send.
 - Reply, Reply All, Forward.
