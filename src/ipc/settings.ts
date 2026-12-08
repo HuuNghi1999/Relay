@@ -1,18 +1,40 @@
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { call } from "./client";
+import type { InboxCategory } from "./generated/InboxCategory";
+import type { InboxLayout } from "./generated/InboxLayout";
 import type { Settings } from "./generated/Settings";
 import type { Theme } from "./generated/Theme";
 
-export type { Settings, Theme };
+export type { InboxCategory, InboxLayout, Settings, Theme };
 
-export const DEFAULT_SETTINGS: Settings = { theme: "system" };
+export const DEFAULT_SETTINGS: Settings = {
+  theme: "system",
+  inboxLayout: "categories",
+  hiddenCategories: [],
+};
 
 const THEMES: ReadonlySet<string> = new Set<Theme>(["light", "dark", "system"]);
 
+const LAYOUTS: ReadonlySet<string> = new Set<InboxLayout>(["categories", "single"]);
+const HIDEABLE: ReadonlySet<string> = new Set<InboxCategory>([
+  "promotions",
+  "social",
+  "updates",
+  "forums",
+]);
+
+const oneOf = (set: ReadonlySet<string>, value: unknown) =>
+  typeof value === "string" && set.has(value);
+
 export function isSettings(value: unknown): value is Settings {
   if (typeof value !== "object" || value === null) return false;
-  const theme = (value as Record<string, unknown>).theme;
-  return typeof theme === "string" && THEMES.has(theme);
+  const { theme, inboxLayout, hiddenCategories } = value as Record<string, unknown>;
+  return (
+    oneOf(THEMES, theme) &&
+    oneOf(LAYOUTS, inboxLayout) &&
+    Array.isArray(hiddenCategories) &&
+    hiddenCategories.every((c) => oneOf(HIDEABLE, c))
+  );
 }
 
 async function validated(promise: Promise<unknown>): Promise<Settings> {
@@ -27,6 +49,14 @@ export function settingsGet(): Promise<Settings> {
 
 export function settingsSetTheme(theme: Theme): Promise<Settings> {
   return validated(call("settings_set_theme", { theme }));
+}
+
+export function settingsSetInboxLayout(layout: InboxLayout): Promise<Settings> {
+  return validated(call("settings_set_inbox_layout", { layout }));
+}
+
+export function settingsSetHiddenCategories(hidden: InboxCategory[]): Promise<Settings> {
+  return validated(call("settings_set_hidden_categories", { hidden }));
 }
 
 /** Subscribes to settings changes made anywhere (including other windows). */

@@ -27,15 +27,18 @@ vi.mock("./ipc/windowControls", () => ({
 
 import { AccountsProvider } from "./accounts/AccountsProvider";
 import App from "./App";
+import { InboxSettingsProvider } from "./settings/InboxSettingsProvider";
 import { ThemeProvider } from "./theme/ThemeProvider";
 
 function renderApp() {
   installMatchMedia(false);
   render(
     <ThemeProvider initial={{ theme: "system" }}>
-      <AccountsProvider>
-        <App />
-      </AccountsProvider>
+      <InboxSettingsProvider initial={{ inboxLayout: "single", hiddenCategories: [] }}>
+        <AccountsProvider>
+          <App />
+        </AccountsProvider>
+      </InboxSettingsProvider>
     </ThemeProvider>,
   );
 }

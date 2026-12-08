@@ -7,6 +7,8 @@ use ts_rs::TS;
 use crate::error::AppError;
 
 const THEME_KEY: &str = "theme";
+const LAYOUT_KEY: &str = "inbox_layout";
+const HIDDEN_KEY: &str = "inbox_hidden_categories";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
@@ -45,45 +47,149 @@ impl Theme {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum InboxLayout {
+    /// Tabs: Primary, Promotions and so on.
+    Categories,
+    /// Every Inbox conversation in one list.
+    Single,
+}
+
+impl InboxLayout {
+    fn as_str(self) -> &'static str {
+        match self {
+            InboxLayout::Categories => "categories",
+            InboxLayout::Single => "single",
+        }
+    }
+
+    fn parse(value: &str) -> Option<Self> {
+        match value {
+            "categories" => Some(InboxLayout::Categories),
+            "single" => Some(InboxLayout::Single),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum InboxCategory {
+    Primary,
+    Promotions,
+    Social,
+    Updates,
+    Forums,
+}
+
+impl InboxCategory {
+    /// Every tab that can be hidden; Primary always shows.
+    pub const OPTIONAL: [InboxCategory; 4] = [
+        InboxCategory::Promotions,
+        InboxCategory::Social,
+        InboxCategory::Updates,
+        InboxCategory::Forums,
+    ];
+
+    /// Also the name Gmail's `category:` search uses.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            InboxCategory::Primary => "primary",
+            InboxCategory::Promotions => "promotions",
+            InboxCategory::Social => "social",
+            InboxCategory::Updates => "updates",
+            InboxCategory::Forums => "forums",
+        }
+    }
+}
+
+/// Keeps only tabs that may be hidden, each once, in tab order.
+fn hideable(hidden: impl Fn(InboxCategory) -> bool) -> Vec<InboxCategory> {
+    InboxCategory::OPTIONAL
+        .into_iter()
+        .filter(|c| hidden(*c))
+        .collect()
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct Settings {
     pub theme: Theme,
+    pub inbox_layout: InboxLayout,
+    pub hidden_categories: Vec<InboxCategory>,
 }
 
 impl Default for Settings {
     fn default() -> Self {
         Self {
             theme: Theme::System,
+            inbox_layout: InboxLayout::Categories,
+            hidden_categories: Vec::new(),
         }
     }
+}
+
+fn read(conn: &Connection, key: &str) -> Result<Option<String>, AppError> {
+    Ok(conn
+        .query_row(
+            "SELECT value FROM app_settings WHERE key = ?1",
+            [key],
+            |r| r.get(0),
+        )
+        .optional()?)
+}
+
+fn write(conn: &Connection, key: &str, value: &str) -> Result<(), AppError> {
+    conn.execute(
+        "INSERT INTO app_settings (key, value) VALUES (?1, ?2)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        [key, value],
+    )?;
+    Ok(())
 }
 
 /// Loads settings, using defaults for anything unset. An unrecognized stored
 /// value (e.g. written by a newer build) falls back to the default instead of
 /// blocking startup.
 pub fn load(conn: &Connection) -> Result<Settings, AppError> {
-    let stored: Option<String> = conn
-        .query_row(
-            "SELECT value FROM app_settings WHERE key = ?1",
-            [THEME_KEY],
-            |r| r.get(0),
-        )
-        .optional()?;
-    let theme = stored
+    let defaults = Settings::default();
+    let theme = read(conn, THEME_KEY)?
         .as_deref()
         .and_then(Theme::parse)
-        .unwrap_or(Settings::default().theme);
-    Ok(Settings { theme })
+        .unwrap_or(defaults.theme);
+    let inbox_layout = read(conn, LAYOUT_KEY)?
+        .as_deref()
+        .and_then(InboxLayout::parse)
+        .unwrap_or(defaults.inbox_layout);
+    let hidden_categories = match read(conn, HIDDEN_KEY)? {
+        Some(stored) => hideable(|c| stored.split(',').any(|name| name == c.as_str())),
+        None => defaults.hidden_categories,
+    };
+    Ok(Settings {
+        theme,
+        inbox_layout,
+        hidden_categories,
+    })
 }
 
 pub fn save_theme(conn: &Connection, theme: Theme) -> Result<(), AppError> {
-    conn.execute(
-        "INSERT INTO app_settings (key, value) VALUES (?1, ?2)
-         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-        [THEME_KEY, theme.as_str()],
-    )?;
-    Ok(())
+    write(conn, THEME_KEY, theme.as_str())
+}
+
+pub fn save_inbox_layout(conn: &Connection, layout: InboxLayout) -> Result<(), AppError> {
+    write(conn, LAYOUT_KEY, layout.as_str())
+}
+
+pub fn save_hidden_categories(conn: &Connection, hidden: &[InboxCategory]) -> Result<(), AppError> {
+    let names: Vec<&str> = hideable(|c| hidden.contains(&c))
+        .into_iter()
+        .map(InboxCategory::as_str)
+        .collect();
+    write(conn, HIDDEN_KEY, &names.join(","))
 }
 
 #[cfg(test)]
@@ -121,6 +227,26 @@ mod tests {
         c.execute("INSERT INTO app_settings VALUES ('theme', 'solarized')", [])
             .unwrap();
         assert_eq!(load(&c).unwrap().theme, Theme::System);
+    }
+
+    #[test]
+    fn inbox_defaults_to_category_tabs_with_none_hidden() {
+        let settings = load(&conn()).unwrap();
+        assert_eq!(settings.inbox_layout, InboxLayout::Categories);
+        assert!(settings.hidden_categories.is_empty());
+    }
+
+    #[test]
+    fn inbox_choices_are_saved_and_primary_can_never_be_hidden() {
+        use InboxCategory::{Forums, Primary, Social};
+        let c = conn();
+        save_inbox_layout(&c, InboxLayout::Single).unwrap();
+        save_hidden_categories(&c, &[Forums, Primary, Social, Forums]).unwrap();
+        let settings = load(&c).unwrap();
+        assert_eq!(settings.inbox_layout, InboxLayout::Single);
+        assert_eq!(settings.hidden_categories, vec![Social, Forums]);
+        save_hidden_categories(&c, &[]).unwrap();
+        assert!(load(&c).unwrap().hidden_categories.is_empty());
     }
 
     #[test]

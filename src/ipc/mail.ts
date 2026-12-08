@@ -1,5 +1,7 @@
 import { call } from "./client";
+import type { InboxCategory } from "./generated/InboxCategory";
 import type { MailboxRef } from "./generated/MailboxRef";
+import type { MailCategoryCount } from "./generated/MailCategoryCount";
 import type { MailCursor } from "./generated/MailCursor";
 import type { MailInfo } from "./generated/MailInfo";
 import type { MailMessage } from "./generated/MailMessage";
@@ -9,6 +11,7 @@ import type { MailThreadSummary } from "./generated/MailThreadSummary";
 
 export type {
   MailboxRef,
+  MailCategoryCount,
   MailCursor,
   MailInfo,
   MailMessage,
@@ -32,5 +35,8 @@ export const mailThreadGet = (
 ) => call<MailThread>("mail_thread_get", { accountId, threadId, showImagesFor, refresh });
 
 export const mailInfo = (accountId: number | null) => call<MailInfo>("mail_info", { accountId });
+
+export const mailCategoryCounts = (accountId: number | null, hidden: InboxCategory[]) =>
+  call<MailCategoryCount[]>("mail_category_counts", { accountId, hidden });
 
 export const mailOpenLink = (url: string) => call<null>("mail_open_link", { url });

@@ -59,6 +59,9 @@ export const strings = {
     emptyMailbox: "Nothing here",
     loadMore: "Load more",
     accountFailed: (email: string) => `Could not load mail for ${email}.`,
+    slowLoading: "This is taking longer than usual. Gmail limits how fast mail can be loaded.",
+    rateLimited: (email: string) =>
+      `Gmail is limiting requests for ${email}. Wait a moment, then retry.`,
     starred: "Starred",
     unread: "Unread",
     noSubject: "(no subject)",
@@ -80,10 +83,38 @@ export const strings = {
     spamWarningBody:
       "Do not reply or share passwords or payment details. Images are not loaded and links cannot be opened. Each link's real address is shown next to it.",
   },
+  inbox: {
+    layout: "Inbox layout",
+    byCategory: "By category",
+    allInOne: "All in one list",
+    tabs: "Inbox categories",
+    categories: {
+      primary: "Primary",
+      promotions: "Promotions",
+      social: "Social",
+      updates: "Updates",
+      forums: "Forums",
+    },
+    unreadCount: (n: string) => `${n} unread`,
+    saveFailed: "Could not save your inbox choice. Try again.",
+    layoutHelp:
+      "Applies to every account. You can also change it with the buttons above the Inbox.",
+    byCategoryHelp: "Tabs for Primary and other categories. Default.",
+    allInOneHelp: "Every Inbox conversation, newest first.",
+    categoryTabs: "Category tabs",
+    categoryTabsHelp:
+      "Mail from a hidden category appears under Primary. Nothing is removed or changed in Gmail.",
+    categoryTabsInactive: 'Category tabs apply to the "By category" layout. Your choices are kept.',
+    alwaysShown: "Always shown",
+    shown: "Shown",
+    hidden: "Hidden",
+    showTab: (name: string) => `Show ${name} tab`,
+  },
   settings: {
     title: "Settings",
     nav: "Settings sections",
     appearance: "Appearance",
+    inbox: "Inbox",
     accounts: "Accounts",
     heading: "Appearance & preferences",
     appliesImmediately: "Changes apply immediately across all open windows without restarting.",

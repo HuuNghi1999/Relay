@@ -15,6 +15,10 @@ use model::{Label, LabelList, Thread, ThreadList};
 const BASE_URL: &str = "https://gmail.googleapis.com/gmail/v1/users/me/";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_ATTEMPTS: u32 = 3;
+/// Gmail's per-user allowance is counted per minute, so a rate limit gets more
+/// attempts and longer waits (2, 4 and 8 seconds) than a server error.
+const MAX_LIMITED_ATTEMPTS: u32 = 4;
+const LIMITED_BACKOFF_FACTOR: u32 = 4;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ThreadFormat {
@@ -145,30 +149,83 @@ impl GmailClient {
                 .bearer_auth(token.expose())
                 .send()
                 .await
-                .map_err(|_| AppError::Network)?;
+                .map_err(|e| {
+                    // The kind only: the error itself can include the request URL.
+                    #[cfg(debug_assertions)]
+                    eprintln!(
+                        "gmail request not sent: timeout={} connect={}",
+                        e.is_timeout(),
+                        e.is_connect()
+                    );
+                    let _ = e;
+                    AppError::Network
+                })?;
             let status = response.status();
             if status.is_success() {
-                // The parse error is dropped: it can quote mail content.
-                return response
-                    .json()
-                    .await
-                    .map_err(|_| AppError::Google("unexpected Gmail response".into()));
+                let body = response.bytes().await.map_err(|e| {
+                    #[cfg(debug_assertions)]
+                    eprintln!("gmail response cut off: timeout={}", e.is_timeout());
+                    let _ = e;
+                    AppError::Network
+                })?;
+                return serde_json::from_slice(&body).map_err(|e| {
+                    // The message is dropped: it can quote mail content.
+                    #[cfg(debug_assertions)]
+                    eprintln!(
+                        "gmail response not understood: {:?} at column {}",
+                        e.classify(),
+                        e.column()
+                    );
+                    let _ = e;
+                    AppError::Google("unexpected Gmail response".into())
+                });
             }
-            let transient = status == StatusCode::TOO_MANY_REQUESTS || status.is_server_error();
-            if transient && attempt < MAX_ATTEMPTS {
+            // Only the reason code is kept; the rest of the body is dropped.
+            let reason = error_reason(&response.bytes().await.unwrap_or_default());
+            // Gmail reports rate limits as 429, or as 403 with a reason.
+            let limited = status == StatusCode::TOO_MANY_REQUESTS
+                || (status == StatusCode::FORBIDDEN
+                    && matches!(
+                        reason.as_str(),
+                        "rateLimitExceeded" | "userRateLimitExceeded"
+                    ));
+            let (attempts, wait) = if limited {
+                (MAX_LIMITED_ATTEMPTS, self.backoff * LIMITED_BACKOFF_FACTOR)
+            } else {
+                (MAX_ATTEMPTS, self.backoff)
+            };
+            if (limited || status.is_server_error()) && attempt < attempts {
                 // Exponential backoff with a little jitter.
                 let jitter = u64::from(std::process::id() % 50) + u64::from(attempt) * 7;
-                tokio::time::sleep(self.backoff * 2_u32.pow(attempt - 1)).await;
+                tokio::time::sleep(wait * 2_u32.pow(attempt - 1)).await;
                 tokio::time::sleep(Duration::from_millis(jitter)).await;
                 attempt += 1;
                 continue;
             }
+            // Development builds only: a status and a reason code, no mail data.
+            #[cfg(debug_assertions)]
+            eprintln!("gmail request failed: HTTP {} {reason}", status.as_u16());
             return Err(match status {
                 StatusCode::UNAUTHORIZED => AppError::AuthRequired,
-                _ => AppError::Google(format!("Gmail HTTP {}", status.as_u16())),
+                _ if limited => AppError::RateLimited,
+                _ => AppError::Google(format!("Gmail HTTP {} {reason}", status.as_u16())),
             });
         }
     }
+}
+
+/// The short machine code in a Google error body, such as "rateLimitExceeded".
+/// Anything that does not look like a code is ignored, so text that might quote
+/// mail can never be returned.
+fn error_reason(body: &[u8]) -> String {
+    let value: serde_json::Value = serde_json::from_slice(body).unwrap_or_default();
+    let error = &value["error"];
+    error["errors"][0]["reason"]
+        .as_str()
+        .or_else(|| error["status"].as_str())
+        .filter(|r| r.len() <= 40 && r.chars().all(|c| c.is_ascii_alphabetic() || c == '_'))
+        .unwrap_or_default()
+        .to_owned()
 }
 
 #[cfg(test)]
@@ -212,6 +269,38 @@ mod tests {
         let labels = client(&server).labels(&Secret::new("t")).await.unwrap();
         assert!(labels.is_empty());
         assert_eq!(server.requests().len(), 3);
+    }
+
+    #[tokio::test]
+    async fn a_403_rate_limit_is_retried_and_then_named() {
+        let limit = r#"{"error":{"errors":[{"reason":"userRateLimitExceeded"}]}}"#;
+        let server = TestServer::start(vec![(403, limit), (200, "{}")]).await;
+        assert!(client(&server).labels(&Secret::new("t")).await.is_ok());
+        assert_eq!(server.requests().len(), 2);
+
+        let server = TestServer::start(vec![(403, limit); 4]).await;
+        let error = client(&server).labels(&Secret::new("t")).await.unwrap_err();
+        assert!(matches!(error, AppError::RateLimited));
+    }
+
+    #[tokio::test]
+    async fn another_403_is_not_retried() {
+        let body = r#"{"error":{"errors":[{"reason":"insufficientPermissions"}]}}"#;
+        let server = TestServer::start(vec![(403, body)]).await;
+        let error = client(&server).labels(&Secret::new("t")).await.unwrap_err();
+        assert!(error.to_string().contains("insufficientPermissions"));
+        assert_eq!(server.requests().len(), 1);
+    }
+
+    #[test]
+    fn only_a_short_code_is_taken_from_an_error_body() {
+        let text = br#"{"error":{"errors":[{"reason":"private subject line"}]}}"#;
+        assert_eq!(error_reason(text), "");
+        assert_eq!(error_reason(b"not json"), "");
+        assert_eq!(
+            error_reason(br#"{"error":{"status":"PERMISSION_DENIED"}}"#),
+            "PERMISSION_DENIED"
+        );
     }
 
     #[tokio::test]

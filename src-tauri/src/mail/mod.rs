@@ -1,10 +1,11 @@
 //! Reading mail. Everything is keyed by `account_id`, kept **in memory only**
 //! (OPEN_QUESTIONS.md §13), and one account's failure never hides another's mail.
 
+mod pacer;
 pub mod parse;
 pub mod sanitize;
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use tokio::sync::Semaphore;
@@ -13,13 +14,18 @@ use tokio::task::JoinSet;
 use crate::accounts::repository::{Account, AccountStatus};
 use crate::accounts::service::AccountService;
 use crate::error::{AppError, ErrorCode};
-use crate::gmail::model::{Message, Thread};
+use crate::gmail::model::{Message, Thread, ThreadRef};
 use crate::gmail::{GmailClient, ListQuery, ThreadFormat};
 use crate::secrets::Secret;
+use crate::settings::InboxCategory;
+use pacer::{Pacer, Priority, cost};
 
 const PAGE_SIZE: u32 = 25;
 const CONCURRENT_REQUESTS: usize = 5;
 const CACHED_THREADS: usize = 50;
+const CACHED_SUMMARIES: usize = 2000;
+/// Unread counts per tab and account stop here; the tab then says "more".
+const COUNT_LIMIT: u32 = 100;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Scope {
@@ -39,6 +45,11 @@ pub enum Mailbox {
     Trash,
     /// A user label; belongs to one account.
     Label(String),
+    /// One Inbox tab. Mail of `hidden` tabs is shown under Primary.
+    Category {
+        category: InboxCategory,
+        hidden: Vec<InboxCategory>,
+    },
 }
 
 impl Mailbox {
@@ -65,6 +76,22 @@ impl Mailbox {
             Mailbox::Snoozed => q.search = Some("in:snoozed".into()),
             Mailbox::Archive => q.search = Some("-in:inbox -in:sent -in:drafts".into()),
             Mailbox::Label(id) => label(&mut q, id),
+            Mailbox::Category { category, hidden } => {
+                label(&mut q, "INBOX");
+                q.search = match category {
+                    // Everything no other visible tab shows, including mail
+                    // Gmail gave no category.
+                    InboxCategory::Primary => {
+                        let elsewhere: Vec<String> = InboxCategory::OPTIONAL
+                            .iter()
+                            .filter(|c| !hidden.contains(c))
+                            .map(|c| format!("-category:{}", c.as_str()))
+                            .collect();
+                        (!elsewhere.is_empty()).then(|| elsewhere.join(" "))
+                    }
+                    other => Some(format!("category:{}", other.as_str())),
+                };
+            }
         }
         q
     }
@@ -132,6 +159,15 @@ pub struct LabelView {
     pub name: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CategoryCount {
+    pub category: InboxCategory,
+    /// Unread conversations.
+    pub unread: u32,
+    /// There are more than were counted.
+    pub more: bool,
+}
+
 #[derive(Debug, Default)]
 pub struct MailboxInfo {
     pub inbox_unread: u32,
@@ -148,6 +184,10 @@ pub struct MailService {
     /// Most recently used last. Raw messages, so images can be re-filtered
     /// without downloading again.
     cache: Mutex<VecDeque<(ThreadKey, Thread)>>,
+    /// List rows with the history id they were built from. Fetching a row
+    /// costs four times a list request, so unchanged ones are reused.
+    summaries: Mutex<HashMap<ThreadKey, (String, ThreadSummary)>>,
+    pacer: Pacer,
 }
 
 impl MailService {
@@ -156,6 +196,8 @@ impl MailService {
             accounts,
             gmail,
             cache: Mutex::default(),
+            summaries: Mutex::default(),
+            pacer: Pacer::default(),
         }
     }
 
@@ -248,10 +290,15 @@ impl MailService {
                         page_token,
                     }));
                 }
-                Err(e) => page.failures.push(Failure {
-                    account_id,
-                    code: e.code(),
-                }),
+                Err(e) => {
+                    // Development builds only. Details hold statuses, never mail.
+                    #[cfg(debug_assertions)]
+                    eprintln!("mail list failed for account {account_id}: {e}");
+                    page.failures.push(Failure {
+                        account_id,
+                        code: e.code(),
+                    });
+                }
             }
         }
         // Newest first across accounts; ids break ties so order is stable.
@@ -268,6 +315,10 @@ impl MailService {
         account_id: i64,
         query: ListQuery,
     ) -> Result<(Vec<ThreadSummary>, Option<String>), AppError> {
+        let priority = self.pacer.new_list(account_id);
+        self.pacer
+            .spend(account_id, cost::LIST_THREADS, priority)
+            .await;
         let list = self
             .with_token(account_id, |token| {
                 let (gmail, query) = (self.gmail.clone(), query.clone());
@@ -277,7 +328,12 @@ impl MailService {
 
         let limit = Arc::new(Semaphore::new(CONCURRENT_REQUESTS));
         let mut tasks = JoinSet::new();
+        let mut threads = Vec::new();
         for reference in list.threads {
+            if let Some(summary) = self.known_summary(account_id, &reference) {
+                threads.push(summary);
+                continue;
+            }
             let service = Arc::clone(self);
             let limit = Arc::clone(&limit);
             tasks.spawn(async move {
@@ -285,16 +341,24 @@ impl MailService {
                     .acquire_owned()
                     .await
                     .map_err(|e| AppError::Internal(format!("limiter: {e}")))?;
+                service
+                    .pacer
+                    .spend(account_id, cost::THREAD_ROW, priority)
+                    .await;
                 let thread = service
                     .with_token(account_id, |token| {
                         let (gmail, id) = (service.gmail.clone(), reference.id.clone());
                         async move { gmail.thread(&token, &id, ThreadFormat::Metadata).await }
                     })
                     .await?;
-                Ok::<_, AppError>(summarize(account_id, &thread, &reference.snippet))
+                let summary = summarize(account_id, &thread, &reference.snippet);
+                // Kept at once, so a retry after a failure only fetches the rest.
+                if let Some(summary) = &summary {
+                    service.keep_summary(&reference, summary);
+                }
+                Ok::<_, AppError>(summary)
             });
         }
-        let mut threads = Vec::new();
         while let Some(joined) = tasks.join_next().await {
             let summary = joined.map_err(|e| AppError::Internal(format!("thread task: {e}")))??;
             threads.extend(summary);
@@ -316,6 +380,9 @@ impl MailService {
         let thread = match cached {
             Some(thread) => thread,
             None => {
+                self.pacer
+                    .spend(account_id, cost::THREAD_FULL, Priority::Now)
+                    .await;
                 let thread = self
                     .with_token(account_id, |token| {
                         let (gmail, id) = (self.gmail.clone(), thread_id.to_owned());
@@ -336,6 +403,9 @@ impl MailService {
             ..MailboxInfo::default()
         };
         for account in accounts {
+            self.pacer
+                .spend(account.id, cost::LABELS, Priority::Now)
+                .await;
             let inbox = self
                 .with_token(account.id, |token| {
                     let gmail = self.gmail.clone();
@@ -353,6 +423,9 @@ impl MailService {
                 }
             }
             if scope == Scope::Account(account.id) {
+                self.pacer
+                    .spend(account.id, cost::LABELS, Priority::Now)
+                    .await;
                 let labels = self
                     .with_token(account.id, |token| {
                         let gmail = self.gmail.clone();
@@ -374,9 +447,107 @@ impl MailService {
         Ok(info)
     }
 
+    /// Unread conversations behind each visible Inbox tab. Best effort: a
+    /// failed request adds nothing, and the list reports the account's error.
+    pub async fn category_counts(
+        self: &Arc<Self>,
+        scope: Scope,
+        hidden: Vec<InboxCategory>,
+    ) -> Result<Vec<CategoryCount>, AppError> {
+        let (accounts, _) = self.targets(scope).await?;
+        let mut counts: Vec<CategoryCount> = std::iter::once(InboxCategory::Primary)
+            .chain(
+                InboxCategory::OPTIONAL
+                    .into_iter()
+                    .filter(|c| !hidden.contains(c)),
+            )
+            .map(|category| CategoryCount {
+                category,
+                unread: 0,
+                more: false,
+            })
+            .collect();
+
+        let limit = Arc::new(Semaphore::new(CONCURRENT_REQUESTS));
+        let mut tasks = JoinSet::new();
+        for account in accounts {
+            for (index, count) in counts.iter().enumerate() {
+                let mut query = Mailbox::Category {
+                    category: count.category,
+                    hidden: hidden.clone(),
+                }
+                .query();
+                query.search = Some(match query.search {
+                    Some(search) => format!("{search} is:unread"),
+                    None => "is:unread".into(),
+                });
+                query.max_results = COUNT_LIMIT;
+                let service = Arc::clone(self);
+                let limit = Arc::clone(&limit);
+                tasks.spawn(async move {
+                    let _permit = limit.acquire_owned().await.ok()?;
+                    service
+                        .pacer
+                        .spend(account.id, cost::LIST_THREADS, Priority::Later)
+                        .await;
+                    let list = service
+                        .with_token(account.id, |token| {
+                            let (gmail, query) = (service.gmail.clone(), query.clone());
+                            async move { gmail.list_threads(&token, &query).await }
+                        })
+                        .await
+                        .ok()?;
+                    Some((index, list.threads.len(), list.next_page_token.is_some()))
+                });
+            }
+        }
+        while let Some(joined) = tasks.join_next().await {
+            let result = joined.map_err(|e| AppError::Internal(format!("count task: {e}")))?;
+            if let Some((index, found, more)) = result {
+                counts[index].unread += u32::try_from(found).unwrap_or(COUNT_LIMIT);
+                counts[index].more |= more;
+            }
+        }
+        Ok(counts)
+    }
+
     /// Drops everything held for a removed account.
     pub fn forget(&self, account_id: i64) {
         self.lock_cache().retain(|((id, _), _)| *id != account_id);
+        self.lock_summaries().retain(|(id, _), _| *id != account_id);
+    }
+
+    fn lock_summaries(
+        &self,
+    ) -> std::sync::MutexGuard<'_, HashMap<ThreadKey, (String, ThreadSummary)>> {
+        self.summaries
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The row built earlier, if the conversation has not changed since.
+    fn known_summary(&self, account_id: i64, reference: &ThreadRef) -> Option<ThreadSummary> {
+        if reference.history_id.is_empty() {
+            return None;
+        }
+        self.lock_summaries()
+            .get(&(account_id, reference.id.clone()))
+            .filter(|(history, _)| *history == reference.history_id)
+            .map(|(_, summary)| summary.clone())
+    }
+
+    fn keep_summary(&self, reference: &ThreadRef, summary: &ThreadSummary) {
+        if reference.history_id.is_empty() {
+            return;
+        }
+        let mut summaries = self.lock_summaries();
+        if summaries.len() >= CACHED_SUMMARIES {
+            summaries.clear();
+        }
+        summaries.insert(
+            (summary.account_id, summary.id.clone()),
+            (reference.history_id.clone(), summary.clone()),
+        );
     }
 
     fn lock_cache(&self) -> std::sync::MutexGuard<'_, VecDeque<(ThreadKey, Thread)>> {

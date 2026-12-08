@@ -9,6 +9,7 @@ use ts_rs::TS;
 
 use crate::error::{AppError, ErrorCode};
 use crate::mail::{self, MailService, parse};
+use crate::settings::InboxCategory;
 
 type Service<'a> = State<'a, Arc<MailService>>;
 
@@ -26,7 +27,13 @@ pub enum MailboxRef {
     Archive,
     Spam,
     Trash,
-    Label { id: String },
+    Label {
+        id: String,
+    },
+    Category {
+        category: InboxCategory,
+        hidden: Vec<InboxCategory>,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -139,6 +146,15 @@ pub struct MailInfo {
     pub failures: Vec<MailFailure>,
 }
 
+#[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct MailCategoryCount {
+    pub category: InboxCategory,
+    pub unread: u32,
+    pub more: bool,
+}
+
 fn valid_id(id: &str) -> Result<(), AppError> {
     let ok = !id.is_empty()
         && id.len() <= MAX_ID_LENGTH
@@ -167,6 +183,7 @@ fn mailbox(value: MailboxRef) -> Result<mail::Mailbox, AppError> {
             valid_id(&id)?;
             mail::Mailbox::Label(id)
         }
+        MailboxRef::Category { category, hidden } => mail::Mailbox::Category { category, hidden },
     })
 }
 
@@ -294,6 +311,26 @@ pub async fn mail_info(
             .collect(),
         failures: info.failures.into_iter().map(failure).collect(),
     })
+}
+
+#[tauri::command]
+pub async fn mail_category_counts(
+    service: Service<'_>,
+    account_id: Option<i64>,
+    hidden: Vec<InboxCategory>,
+) -> Result<Vec<MailCategoryCount>, AppError> {
+    let counts = service
+        .inner()
+        .category_counts(scope(account_id), hidden)
+        .await?;
+    Ok(counts
+        .into_iter()
+        .map(|c| MailCategoryCount {
+            category: c.category,
+            unread: c.unread,
+            more: c.more,
+        })
+        .collect())
 }
 
 /// Links from mail may only open web pages or a mail address.

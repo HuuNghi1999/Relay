@@ -32,7 +32,11 @@ describe("SettingsView appearance", () => {
   });
 
   it("saves a new choice and shows it as selected", async () => {
-    vi.mocked(settingsSetTheme).mockResolvedValueOnce({ theme: "light" });
+    vi.mocked(settingsSetTheme).mockResolvedValueOnce({
+      theme: "light",
+      inboxLayout: "categories",
+      hiddenCategories: [],
+    });
     renderSettings("system");
     await userEvent.click(screen.getByRole("radio", { name: /Light mode/ }));
     expect(settingsSetTheme).toHaveBeenCalledWith("light");

@@ -1,10 +1,11 @@
 //! `settings_*` commands.
 
+use rusqlite::Connection;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::db::Db;
 use crate::error::AppError;
-use crate::settings::{self, Settings, Theme};
+use crate::settings::{self, InboxCategory, InboxLayout, Settings, Theme};
 
 /// Emitted to all windows after any settings change.
 pub const SETTINGS_CHANGED_EVENT: &str = "settings://changed";
@@ -23,20 +24,51 @@ pub async fn settings_get(db: State<'_, Db>) -> Result<Settings, AppError> {
     db.run(|conn| settings::load(conn)).await
 }
 
+/// Saves one change, then tells every window about the result.
+async fn save(
+    app: &AppHandle,
+    db: &Db,
+    change: impl FnOnce(&Connection) -> Result<(), AppError> + Send + 'static,
+) -> Result<Settings, AppError> {
+    let updated = db
+        .run(move |conn| {
+            change(conn)?;
+            settings::load(conn)
+        })
+        .await?;
+    app.emit(SETTINGS_CHANGED_EVENT, &updated)
+        .map_err(|e| AppError::Internal(format!("emit failed: {e}")))?;
+    Ok(updated)
+}
+
 #[tauri::command]
 pub async fn settings_set_theme(
     app: AppHandle,
     db: State<'_, Db>,
     theme: Theme,
 ) -> Result<Settings, AppError> {
-    let updated = db
-        .run(move |conn| {
-            settings::save_theme(conn, theme)?;
-            settings::load(conn)
-        })
-        .await?;
+    let updated = save(&app, &db, move |c| settings::save_theme(c, theme)).await?;
     apply_native_theme(&app, theme);
-    app.emit(SETTINGS_CHANGED_EVENT, &updated)
-        .map_err(|e| AppError::Internal(format!("emit failed: {e}")))?;
     Ok(updated)
+}
+
+#[tauri::command]
+pub async fn settings_set_inbox_layout(
+    app: AppHandle,
+    db: State<'_, Db>,
+    layout: InboxLayout,
+) -> Result<Settings, AppError> {
+    save(&app, &db, move |c| settings::save_inbox_layout(c, layout)).await
+}
+
+#[tauri::command]
+pub async fn settings_set_hidden_categories(
+    app: AppHandle,
+    db: State<'_, Db>,
+    hidden: Vec<InboxCategory>,
+) -> Result<Settings, AppError> {
+    save(&app, &db, move |c| {
+        settings::save_hidden_categories(c, &hidden)
+    })
+    .await
 }

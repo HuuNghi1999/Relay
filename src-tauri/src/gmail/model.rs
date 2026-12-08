@@ -27,10 +27,12 @@ pub struct ThreadList {
 }
 
 #[derive(Debug, Default, Deserialize)]
-#[serde(default)]
+#[serde(default, rename_all = "camelCase")]
 pub struct ThreadRef {
     pub id: String,
     pub snippet: String,
+    /// Changes whenever anything in the conversation changes.
+    pub history_id: String,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]

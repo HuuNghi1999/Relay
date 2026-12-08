@@ -1,0 +1,131 @@
+import { Inbox, WifiOff } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useAccounts } from "../accounts/AccountsProvider";
+import { strings } from "../i18n/strings";
+import type { MailboxRef, MailThreadSummary } from "../ipc/mail";
+import { Banner } from "../ui/Banner";
+import { Button } from "../ui/Button";
+import { EmptyState, ErrorState, LoadingState } from "../ui/StateView";
+import { ThreadList } from "./ThreadList";
+import { useThreads } from "./useThreads";
+
+/** After this long, say why a list may still be loading. */
+const SLOW_LOADING_MS = 6000;
+
+function ListLoading() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSlow(true), SLOW_LOADING_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return (
+    <LoadingState
+      title={strings.mail.loadingList}
+      description={slow ? strings.mail.slowLoading : undefined}
+    />
+  );
+}
+
+interface ThreadsPanelProps {
+  accountId: number | null;
+  mailbox: MailboxRef;
+  /** Hidden panels stay mounted, keeping their list and scroll position. */
+  active: boolean;
+  onOpen: (thread: MailThreadSummary) => void;
+  id?: string;
+  labelledBy?: string;
+}
+
+export function ThreadsPanel({
+  accountId,
+  mailbox,
+  active,
+  onOpen,
+  id,
+  labelledBy,
+}: ThreadsPanelProps) {
+  const { accounts, openConnect } = useAccounts();
+  const { state, refresh, loadMore } = useThreads(accountId, mailbox);
+  const box = useRef<HTMLDivElement>(null);
+  const scrollTop = useRef(0);
+
+  // Hiding an element can reset its scroll position.
+  useLayoutEffect(() => {
+    if (active && box.current) box.current.scrollTop = scrollTop.current;
+  }, [active]);
+
+  const emailOf = (of: number) => accounts.find((a) => a.id === of)?.email ?? "";
+
+  return (
+    <div
+      ref={box}
+      id={id}
+      role={labelledBy ? "tabpanel" : undefined}
+      aria-labelledby={labelledBy}
+      className="rl-main__scroll"
+      hidden={!active}
+      onScroll={(e) => {
+        if (active) scrollTop.current = e.currentTarget.scrollTop;
+      }}
+    >
+      {mailbox.kind === "spam" ? <Banner tone="warning">{strings.mail.spamNotice}</Banner> : null}
+
+      {state.status === "loading" ? <ListLoading /> : null}
+
+      {state.status === "failed" ? (
+        <ErrorState
+          icon={state.offline ? <WifiOff size={20} /> : undefined}
+          title={state.offline ? strings.mail.offline : strings.mail.loadFailed}
+          description={state.message}
+          action={<Button onClick={refresh}>{strings.common.retry}</Button>}
+        />
+      ) : null}
+
+      {state.status === "ready" ? (
+        <>
+          {state.page.failures.map((f) => (
+            <Banner
+              key={f.accountId}
+              tone="error"
+              action={
+                f.code === "auth_required" ? (
+                  <Button onClick={() => openConnect(f.accountId)}>
+                    {strings.mail.reauthenticate}
+                  </Button>
+                ) : (
+                  <Button onClick={refresh}>{strings.common.retry}</Button>
+                )
+              }
+            >
+              {f.code === "auth_required"
+                ? strings.mail.expiredBody(emailOf(f.accountId))
+                : f.code === "rate_limited"
+                  ? strings.mail.rateLimited(emailOf(f.accountId))
+                  : strings.mail.accountFailed(emailOf(f.accountId))}
+            </Banner>
+          ))}
+          {state.page.threads.length === 0 ? (
+            state.page.failures.length === 0 ? (
+              <EmptyState icon={<Inbox size={20} />} title={strings.mail.emptyMailbox} />
+            ) : null
+          ) : (
+            <ThreadList
+              threads={state.page.threads}
+              accounts={accounts}
+              showAccount={accountId === null}
+              onOpen={onOpen}
+            />
+          )}
+          {state.moreError ? <Banner tone="error">{state.moreError}</Banner> : null}
+          {state.page.next.length > 0 ? (
+            <div className="rl-more">
+              <Button disabled={state.loadingMore} onClick={() => void loadMore()}>
+                {state.loadingMore ? strings.common.loading : strings.mail.loadMore}
+              </Button>
+            </div>
+          ) : null}
+        </>
+      ) : null}
+    </div>
+  );
+}

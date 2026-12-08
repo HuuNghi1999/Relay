@@ -52,7 +52,10 @@ fn route(request: &str, broken_b: bool) -> (u16, String) {
         } else {
             ""
         };
-        return (200, format!(r#"{{"threads":[{{"id":"{who}1"}}]{next}}}"#));
+        return (
+            200,
+            format!(r#"{{"threads":[{{"id":"{who}1","historyId":"h1"}}]{next}}}"#),
+        );
     }
     if line.contains("/threads/a1") {
         return (200, thread_json("a1", "alice", 1000, r#""INBOX","UNREAD""#));
@@ -219,6 +222,94 @@ async fn spam_is_recognised_from_gmail_and_never_loads_images_even_when_asked() 
 
     let normal = f.mail.thread(f.a, "a1", &[], false).await.unwrap();
     assert!(!normal.messages[0].spam);
+}
+
+fn tab(category: InboxCategory, hidden: &[InboxCategory]) -> Mailbox {
+    Mailbox::Category {
+        category,
+        hidden: hidden.to_vec(),
+    }
+}
+
+#[test]
+fn primary_takes_everything_no_other_visible_tab_shows() {
+    use InboxCategory::{Forums, Primary, Promotions, Social, Updates};
+    let all_shown = tab(Primary, &[]).query();
+    assert_eq!(all_shown.label_id.as_deref(), Some("INBOX"));
+    assert_eq!(
+        all_shown.search.as_deref(),
+        Some("-category:promotions -category:social -category:updates -category:forums")
+    );
+    // Hidden tabs are no longer excluded, so their mail appears here.
+    assert_eq!(
+        tab(Primary, &[Social, Forums]).query().search.as_deref(),
+        Some("-category:promotions -category:updates")
+    );
+    let none = tab(Primary, &[Promotions, Social, Updates, Forums]).query();
+    assert_eq!(none.search, None);
+    assert_eq!(
+        tab(Updates, &[]).query().search.as_deref(),
+        Some("category:updates")
+    );
+}
+
+#[tokio::test]
+async fn unread_is_counted_per_visible_tab_across_accounts() {
+    let f = fixture(false).await;
+    let counts = f
+        .mail
+        .category_counts(
+            Scope::All,
+            vec![InboxCategory::Social, InboxCategory::Forums],
+        )
+        .await
+        .unwrap();
+    let found: Vec<_> = counts
+        .iter()
+        .map(|c| (c.category, c.unread, c.more))
+        .collect();
+    // The fake returns one conversation per account, and a next page for A.
+    assert_eq!(
+        found,
+        vec![
+            (InboxCategory::Primary, 2, true),
+            (InboxCategory::Promotions, 2, true),
+            (InboxCategory::Updates, 2, true),
+        ]
+    );
+    assert!(
+        f.server
+            .requests()
+            .iter()
+            .any(|r| r.contains("is%3Aunread"))
+    );
+}
+
+#[tokio::test]
+async fn unchanged_conversations_are_not_fetched_again() {
+    let f = fixture(false).await;
+    let fetched = || {
+        f.server
+            .requests()
+            .iter()
+            .filter(|r| r.contains("format=metadata"))
+            .count()
+    };
+    let first = f.mail.list(Scope::All, Mailbox::Inbox, None).await.unwrap();
+    assert_eq!(fetched(), 2);
+
+    let again = f
+        .mail
+        .list(Scope::All, Mailbox::Starred, None)
+        .await
+        .unwrap();
+    assert_eq!(fetched(), 2, "rows reused across mailboxes");
+    assert_eq!(again.threads.len(), first.threads.len());
+
+    // A removed account keeps nothing behind.
+    f.mail.forget(f.a);
+    f.mail.list(Scope::All, Mailbox::Inbox, None).await.unwrap();
+    assert_eq!(fetched(), 3);
 }
 
 #[tokio::test]

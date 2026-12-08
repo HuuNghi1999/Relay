@@ -1,8 +1,9 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccountSummary } from "../ipc/accounts";
 import type { MailPage, MailThreadSummary } from "../ipc/mail";
+import type { Settings } from "../ipc/settings";
 import { installMatchMedia } from "../test/matchMedia";
 
 vi.mock("../ipc/accounts", () => ({
@@ -13,11 +14,14 @@ vi.mock("../ipc/mail", () => ({
   mailThreadsList: vi.fn(),
   mailThreadGet: vi.fn(),
   mailInfo: vi.fn(),
+  mailCategoryCounts: vi.fn(),
   mailOpenLink: vi.fn(() => Promise.resolve(null)),
 }));
 vi.mock("../ipc/settings", () => ({
   onSettingsChanged: vi.fn(() => Promise.resolve(() => undefined)),
   settingsSetTheme: vi.fn(),
+  settingsSetInboxLayout: vi.fn(),
+  settingsSetHiddenCategories: vi.fn(),
 }));
 vi.mock("../ipc/windowControls", () => ({
   windowControls: {
@@ -35,9 +39,14 @@ import App from "../App";
 import * as accountsIpc from "../ipc/accounts";
 import { IpcError } from "../ipc/client";
 import * as mailIpc from "../ipc/mail";
+import * as settingsIpc from "../ipc/settings";
+import { InboxSettingsProvider } from "../settings/InboxSettingsProvider";
 import { ThemeProvider } from "../theme/ThemeProvider";
 import { fileSize, listDate } from "./format";
 import { frameDocument } from "./MessageFrame";
+
+const ONE_LIST = { inboxLayout: "single", hiddenCategories: [] } satisfies Partial<Settings>;
+const TABS = { inboxLayout: "categories", hiddenCategories: [] } satisfies Partial<Settings>;
 
 const account = (id: number): AccountSummary => ({
   id,
@@ -68,13 +77,15 @@ const page = (patch: Partial<MailPage> = {}): MailPage => ({
   ...patch,
 });
 
-function renderApp() {
+function renderApp(inbox: Pick<Settings, "inboxLayout" | "hiddenCategories"> = ONE_LIST) {
   installMatchMedia(false);
   render(
     <ThemeProvider initial={{ theme: "light" }}>
-      <AccountsProvider>
-        <App />
-      </AccountsProvider>
+      <InboxSettingsProvider initial={inbox}>
+        <AccountsProvider>
+          <App />
+        </AccountsProvider>
+      </InboxSettingsProvider>
     </ThemeProvider>,
   );
 }
@@ -86,6 +97,11 @@ beforeEach(() => {
     accounts: [account(1), account(2)],
   });
   vi.mocked(mailIpc.mailInfo).mockResolvedValue({ inboxUnread: 7, labels: [], failures: [] });
+  vi.mocked(mailIpc.mailCategoryCounts).mockResolvedValue([
+    { category: "primary", unread: 2, more: false },
+    { category: "promotions", unread: 100, more: true },
+    { category: "social", unread: 0, more: false },
+  ]);
   vi.mocked(mailIpc.mailThreadsList).mockResolvedValue(
     page({ threads: [row(1, "a", { unread: true }), row(2, "b")] }),
   );
@@ -157,6 +173,28 @@ describe("thread list", () => {
     renderApp();
     expect(await screen.findByRole("button", { name: /Subject a/ })).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("user2@example.test");
+  });
+
+  it("says when Gmail is limiting requests", async () => {
+    vi.mocked(mailIpc.mailThreadsList).mockResolvedValue(
+      page({ failures: [{ accountId: 2, code: "rate_limited" }] }),
+    );
+    renderApp();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Gmail is limiting requests");
+  });
+
+  it("explains a list that is slow to load", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.mocked(mailIpc.mailThreadsList).mockReturnValue(new Promise(() => undefined));
+      renderApp();
+      await screen.findByRole("heading", { name: "Loading emails" });
+      expect(screen.queryByText(/taking longer than usual/)).not.toBeInTheDocument();
+      await act(() => vi.advanceTimersByTimeAsync(6000));
+      expect(screen.getByText(/taking longer than usual/)).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("distinguishes being offline and offers a retry", async () => {
@@ -307,6 +345,94 @@ describe("spam", () => {
     expect(screen.queryByRole("button", { name: "Load images" })).not.toBeInTheDocument();
     const frame = within(message).getByTitle("Content of the message from Prize Team");
     expect(frame.getAttribute("srcdoc")).toContain('img-src data:"');
+  });
+});
+
+describe("inbox categories", () => {
+  const category = (name: string, hidden: string[] = []) => ({
+    kind: "category",
+    category: name,
+    hidden,
+  });
+
+  it("opens on Primary and shows unread numbers on the tabs", async () => {
+    renderApp(TABS);
+    await screen.findByRole("button", { name: /Subject a/ });
+    expect(mailIpc.mailThreadsList).toHaveBeenCalledWith(null, category("primary"), null);
+    expect(screen.getAllByRole("tab")).toHaveLength(5);
+    expect(screen.getByRole("tab", { name: /Primary/ })).toHaveAttribute("aria-selected", "true");
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: /Primary/ })).toHaveTextContent("2 unread"),
+    );
+    expect(screen.getByRole("tab", { name: /Promotions/ })).toHaveTextContent("99+");
+    expect(screen.getByRole("tab", { name: "Social" })).toHaveTextContent(/^Social$/);
+  });
+
+  it("moves between tabs with the arrow keys and loads each tab once", async () => {
+    renderApp(TABS);
+    await screen.findByRole("button", { name: /Subject a/ });
+    screen.getByRole("tab", { name: /Primary/ }).focus();
+    await userEvent.keyboard("{ArrowRight}{Enter}");
+    expect(screen.getByRole("tab", { name: /Promotions/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await waitFor(() =>
+      expect(mailIpc.mailThreadsList).toHaveBeenLastCalledWith(null, category("promotions"), null),
+    );
+    const calls = vi.mocked(mailIpc.mailThreadsList).mock.calls.length;
+    await userEvent.click(screen.getByRole("tab", { name: /Primary/ }));
+    expect(screen.getByRole("button", { name: /Subject a/ })).toBeInTheDocument();
+    expect(vi.mocked(mailIpc.mailThreadsList).mock.calls.length).toBe(calls);
+  });
+
+  it("leaves hidden tabs out and tells Gmail they belong to Primary", async () => {
+    renderApp({ inboxLayout: "categories", hiddenCategories: ["social", "forums"] });
+    await screen.findByRole("button", { name: /Subject a/ });
+    expect(screen.getAllByRole("tab")).toHaveLength(3);
+    expect(screen.queryByRole("tab", { name: /Social/ })).not.toBeInTheDocument();
+    expect(mailIpc.mailThreadsList).toHaveBeenCalledWith(
+      null,
+      category("primary", ["social", "forums"]),
+      null,
+    );
+  });
+
+  it("switches to one list with the button beside Refresh", async () => {
+    vi.mocked(settingsIpc.settingsSetInboxLayout).mockResolvedValue({
+      theme: "light",
+      ...ONE_LIST,
+    });
+    renderApp(TABS);
+    await userEvent.click(await screen.findByRole("button", { name: "All in one list" }));
+    expect(settingsIpc.settingsSetInboxLayout).toHaveBeenCalledWith("single");
+    await waitFor(() => expect(screen.queryByRole("tab")).not.toBeInTheDocument());
+    expect(mailIpc.mailThreadsList).toHaveBeenLastCalledWith(null, { kind: "inbox" }, null);
+  });
+
+  it("has no tabs or layout buttons outside the Inbox", async () => {
+    renderApp(TABS);
+    await userEvent.click(await screen.findByRole("button", { name: "Spam" }));
+    await screen.findByText(/Gmail marked these messages as spam/);
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "By category" })).not.toBeInTheDocument();
+  });
+
+  it("hides a tab from Settings, and says why switches are off in one list", async () => {
+    vi.mocked(settingsIpc.settingsSetHiddenCategories).mockResolvedValue({
+      theme: "light",
+      inboxLayout: "categories",
+      hiddenCategories: ["social"],
+    });
+    renderApp(TABS);
+    await userEvent.click(screen.getByRole("button", { name: "Settings" }));
+    await userEvent.click(screen.getByRole("button", { name: "Inbox", current: false }));
+    const social = screen.getByRole("switch", { name: "Show Social tab" });
+    expect(social).toBeChecked();
+    await userEvent.click(social);
+    expect(settingsIpc.settingsSetHiddenCategories).toHaveBeenCalledWith(["social"]);
+    await waitFor(() => expect(social).not.toBeChecked());
+    expect(screen.queryByRole("switch", { name: /Primary/ })).not.toBeInTheDocument();
   });
 });
 

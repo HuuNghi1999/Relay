@@ -18,6 +18,7 @@ const KNOWN_CODES: Record<ErrorCode, true> = {
   auth_required: true,
   network_unavailable: true,
   gmail_api: true,
+  rate_limited: true,
   sync_cursor_invalid: true,
   storage: true,
   send_failed: true,

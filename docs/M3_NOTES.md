@@ -15,6 +15,19 @@ Delivered in two stages. **M3a (read)** is described here; **M3b (actions)** is 
   `src/design/tokens.css`.
 - **Nothing from mail is written to disk.** Up to 50 opened conversations are kept in memory.
 
+## Inbox categories
+
+- The Inbox is shown "By category" (default) or "All in one list", chosen with the buttons beside Refresh or in
+  Settings → Inbox. The choice and the hidden tabs are stored in `app_settings`.
+- A category tab lists `INBOX` with `category:<name>`. Primary lists `INBOX` without the other **visible**
+  categories, so mail with no category and mail of hidden tabs appear there.
+- Tab numbers are unread conversations, counted with one id-only request per tab and account (shown as "99+"
+  beyond 99). They are best effort: a failed request adds nothing.
+- A visited tab keeps its list and scroll position until Refresh, or until you leave the mailbox.
+- **To check with real accounts:** that each tab matches Gmail web, including when tabs are turned off in Gmail.
+  A conversation whose messages fall in different categories may appear on more than one tab.
+- Not built: notification settings per category (M6), moving a message to another category (M3b).
+
 ## Safety of message content
 
 Two independent layers:
@@ -52,7 +65,17 @@ message. A privacy proxy is not part of this design.
 
 ## Limitations
 
-- Mailbox lists cost one request per conversation (Gmail's list returns ids only).
+- Mailbox lists cost one request per conversation (Gmail's list returns ids only). Gmail allows each user 6,000
+  quota units a minute and a new page of 25 costs about 1,000 per account, so opening many tabs or mailboxes
+  quickly can still be refused. Rows whose `historyId` is unchanged are reused from memory; a refused request is
+  retried after 2, 4 and 8 seconds, then the list says Gmail is limiting requests. **To check with real mail:**
+  that a row changed in Gmail web (read, starred) updates here after Refresh.
+- Requests are also paced (`src-tauri/src/mail/pacer.rs`): each account spends at most 5,600 units in any minute
+  and waits beyond that. The newest list and opening a conversation come first; tab numbers and lists you have
+  left stop at 4,200. A list still loading after 6 seconds says why. Only this run's requests are counted, a
+  list you left still finishes in the background, and All Inboxes waits for its slowest account. The lasting
+  fix is the local cache and incremental sync (M5, M6).
+- Development builds print the status and reason code of a failed Gmail request to the terminal, never content.
 - No attachment indicator in the list (metadata responses do not include parts).
 - Inline `cid:` images are not shown (attachment download is M4).
 - "Archive" is a search (`-in:inbox -in:sent -in:drafts`) and "Snoozed" is `in:snoozed`; **both need to be

@@ -101,19 +101,19 @@ This file separates known requirements from unresolved implementation choices. T
 - **DECIDED:** refresh on launch, on mailbox/account change, and by button. No periodic fetching until M6.
 - M3 is delivered in two stages: M3a (read) and M3b (actions).
 
-## 14. Inbox categories and spam (spam safety built; categories not built)
+## 14. Inbox categories and spam (built; real-mail checks pending)
 
-- **DECIDED:** Inbox has two layouts, "all in one list" and "by category" (Primary, Promotions, Social, Updates, Forums). The choice is available both in Settings and on the Inbox itself.
-- **DECIDED:** "by category" is the default.
-- **DECIDED:** individual category tabs can be hidden; mail from a hidden category is shown under Primary so nothing disappears.
+- **DECIDED (built):** Inbox has two layouts, "all in one list" and "by category" (Primary, Promotions, Social, Updates, Forums). The choice is available both in Settings and on the Inbox itself.
+- **DECIDED (built):** "by category" is the default.
+- **DECIDED (built):** individual category tabs can be hidden; mail from a hidden category is shown under Primary so nothing disappears.
 - **DECIDED:** future notifications (M6) cover Primary mail only by default, changeable in Settings.
 - **DECIDED (built):** Spam stays its own mailbox and never appears in Inbox. Spam messages get a warning banner, no "Load images", links that cannot be opened (address shown only), and no unread count next to Spam.
 - To decide before M4: whether attachments of spam messages stay blocked once downloading exists.
 - To check with real accounts: that the Primary tab matches Gmail web, including when tabs are turned off in Gmail.
 - Later (with M3b actions): "Not spam", "Report spam", moving a message to another category.
 - **DECIDED (built):** read/unread must be clearly distinct in both themes: read rows use muted text, unread rows use full-strength bold text on a lighter row background (a change from the design's bold-and-dot only). Hover and keyboard focus are built; the selected-row style waits for row selection (M3b).
-- **DECIDED (read/unread built, categories not built):** visuals follow option A for both inbox categories (tab bar under the header) and read/unread (tonal rows, weight and dot). After trying the app, the light read-row background is `#EDEDF9` (slightly stronger than first proposed) and unread text uses weight 500 with a regular-weight date. `src/design/tokens.css` and `src/shell/shell.css` are the source of truth; `docs/design/relay-ui-options.html` still shows the earlier values.
-- **DECIDED (not built):** the Inbox layout switch is two text buttons, "By category" and "All in one list", beside Refresh. Category settings are opened from Settings.
+- **DECIDED (built):** visuals follow option A for both inbox categories (tab bar under the header) and read/unread (tonal rows, weight and dot). After trying the app, the light read-row background is `#EDEDF9` (slightly stronger than first proposed) and unread text uses weight 500 with a regular-weight date. `src/design/tokens.css` and `src/shell/shell.css` are the source of truth; `docs/design/relay-ui-options.html` still shows the earlier values.
+- **DECIDED (built):** the Inbox layout switch is two text buttons, "By category" and "All in one list", beside Refresh. Category settings are opened from Settings.
 - **DECIDED (built):** each account gets a colour dot next to its address (list chips, account switcher, reader header, Settings). Colour never replaces the address and avoids the primary, error, warning and success colours. Six colours are assigned automatically from the account id; the user cannot change them yet. A seventh account reuses the first colour, and an account that is removed and added again may get another colour.
 - Later (with M3b actions): row checkboxes for bulk actions; keyboard shortcuts such as J / K; a "Not spam" button with a short hint in spam messages.
 - **DECIDED:** no "delete all spam" button.
