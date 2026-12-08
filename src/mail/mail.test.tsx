@@ -77,6 +77,12 @@ const page = (patch: Partial<MailPage> = {}): MailPage => ({
   ...patch,
 });
 
+/** Each account is asked on its own and answers with its own rows. */
+const answers =
+  (rows: Record<number, MailThreadSummary[]>) =>
+  (accountId: number | null): Promise<MailPage> =>
+    Promise.resolve(page({ threads: rows[accountId ?? 0] ?? [] }));
+
 function renderApp(inbox: Pick<Settings, "inboxLayout" | "hiddenCategories"> = ONE_LIST) {
   installMatchMedia(false);
   render(
@@ -102,8 +108,8 @@ beforeEach(() => {
     { category: "promotions", unread: 100, more: true },
     { category: "social", unread: 0, more: false },
   ]);
-  vi.mocked(mailIpc.mailThreadsList).mockResolvedValue(
-    page({ threads: [row(1, "a", { unread: true }), row(2, "b")] }),
+  vi.mocked(mailIpc.mailThreadsList).mockImplementation(
+    answers({ 1: [row(1, "a", { unread: true })], 2: [row(2, "b")] }),
   );
 });
 
@@ -116,7 +122,8 @@ describe("thread list", () => {
     expect(screen.getByRole("button", { name: /Subject b/ })).toHaveTextContent(
       "user2@example.test",
     );
-    expect(mailIpc.mailThreadsList).toHaveBeenCalledWith(null, { kind: "inbox" }, null);
+    expect(mailIpc.mailThreadsList).toHaveBeenCalledWith(1, { kind: "inbox" }, null);
+    expect(mailIpc.mailThreadsList).toHaveBeenCalledWith(2, { kind: "inbox" }, null);
     await waitFor(() =>
       expect(screen.getByRole("button", { name: /^Inbox/ })).toHaveTextContent("7"),
     );
@@ -157,27 +164,67 @@ describe("thread list", () => {
     await screen.findByRole("button", { name: /Subject a/ });
     await userEvent.click(screen.getByRole("button", { name: "Spam" }));
     await waitFor(() =>
-      expect(mailIpc.mailThreadsList).toHaveBeenLastCalledWith(null, { kind: "spam" }, null),
+      expect(mailIpc.mailThreadsList).toHaveBeenLastCalledWith(2, { kind: "spam" }, null),
     );
     const calls = vi.mocked(mailIpc.mailThreadsList).mock.calls.length;
     await userEvent.click(await screen.findByRole("button", { name: "Refresh" }));
     await waitFor(() =>
-      expect(vi.mocked(mailIpc.mailThreadsList).mock.calls.length).toBe(calls + 1),
+      expect(vi.mocked(mailIpc.mailThreadsList).mock.calls.length).toBe(calls + 2),
     );
   });
 
   it("keeps showing one account's mail when another fails", async () => {
-    vi.mocked(mailIpc.mailThreadsList).mockResolvedValue(
-      page({ threads: [row(1, "a")], failures: [{ accountId: 2, code: "gmail_api" }] }),
+    vi.mocked(mailIpc.mailThreadsList).mockImplementation((id) =>
+      Promise.resolve(
+        id === 1
+          ? page({ threads: [row(1, "a")] })
+          : page({ failures: [{ accountId: 2, code: "gmail_api" }] }),
+      ),
     );
     renderApp();
     expect(await screen.findByRole("button", { name: /Subject a/ })).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("user2@example.test");
+
+    // Retry asks the failed account only.
+    vi.mocked(mailIpc.mailThreadsList).mockClear();
+    vi.mocked(mailIpc.mailThreadsList).mockImplementation(answers({ 2: [row(2, "b")] }));
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByRole("button", { name: /Subject b/ })).toBeInTheDocument();
+    expect(mailIpc.mailThreadsList).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("shows ready accounts after a moment and inserts a slow one only on request", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let arrive: (value: MailPage) => void = () => undefined;
+      vi.mocked(mailIpc.mailThreadsList).mockImplementation((id) =>
+        id === 1
+          ? Promise.resolve(page({ threads: [row(1, "a")] }))
+          : new Promise((resolve) => {
+              arrive = resolve;
+            }),
+      );
+      renderApp();
+      await screen.findByRole("heading", { name: "Loading emails" });
+      await act(() => vi.advanceTimersByTimeAsync(2000));
+      expect(screen.getByRole("button", { name: /Subject a/ })).toBeInTheDocument();
+      expect(screen.getByText("Still loading mail for user2@example.test.")).toBeInTheDocument();
+
+      await act(async () => arrive(page({ threads: [row(2, "b")] })));
+      expect(screen.getByText("Mail for user2@example.test is ready.")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Subject b/ })).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Show mail" }));
+      expect(screen.getByRole("button", { name: /Subject b/ })).toBeInTheDocument();
+      expect(screen.queryByText(/is ready/)).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("says when Gmail is limiting requests", async () => {
-    vi.mocked(mailIpc.mailThreadsList).mockResolvedValue(
-      page({ failures: [{ accountId: 2, code: "rate_limited" }] }),
+    vi.mocked(mailIpc.mailThreadsList).mockImplementation((id) =>
+      Promise.resolve(page(id === 2 ? { failures: [{ accountId: 2, code: "rate_limited" }] } : {})),
     );
     renderApp();
     expect(await screen.findByRole("alert")).toHaveTextContent("Gmail is limiting requests");
@@ -198,9 +245,9 @@ describe("thread list", () => {
   });
 
   it("distinguishes being offline and offers a retry", async () => {
-    vi.mocked(mailIpc.mailThreadsList).mockRejectedValueOnce(
-      new IpcError("network_unavailable", "Could not reach Google."),
-    );
+    const offline = new IpcError("network_unavailable", "Could not reach Google.");
+    vi.mocked(mailIpc.mailThreadsList).mockRejectedValueOnce(offline);
+    vi.mocked(mailIpc.mailThreadsList).mockRejectedValueOnce(offline);
     renderApp();
     expect(await screen.findByText("You are offline")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Retry" }));
@@ -209,14 +256,17 @@ describe("thread list", () => {
 
   it("appends the next page using the cursors", async () => {
     const next = [{ accountId: 1, pageToken: "p2" }];
-    vi.mocked(mailIpc.mailThreadsList)
-      .mockResolvedValueOnce(page({ threads: [row(1, "a")], next }))
-      .mockResolvedValueOnce(page({ threads: [row(1, "older", { dateMs: 1 })] }));
+    vi.mocked(mailIpc.mailThreadsList).mockImplementation((id, _box, cursors) => {
+      if (cursors) {
+        return Promise.resolve(page({ threads: [row(1, "older", { dateMs: 1 })] }));
+      }
+      return Promise.resolve(id === 1 ? page({ threads: [row(1, "a")], next }) : page());
+    });
     renderApp();
     await userEvent.click(await screen.findByRole("button", { name: "Load more" }));
     expect(await screen.findByRole("button", { name: /Subject older/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Subject a/ })).toBeInTheDocument();
-    expect(mailIpc.mailThreadsList).toHaveBeenLastCalledWith(null, { kind: "inbox" }, next);
+    expect(mailIpc.mailThreadsList).toHaveBeenLastCalledWith(1, { kind: "inbox" }, next);
     expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
   });
 
@@ -358,7 +408,7 @@ describe("inbox categories", () => {
   it("opens on Primary and shows unread numbers on the tabs", async () => {
     renderApp(TABS);
     await screen.findByRole("button", { name: /Subject a/ });
-    expect(mailIpc.mailThreadsList).toHaveBeenCalledWith(null, category("primary"), null);
+    expect(mailIpc.mailThreadsList).toHaveBeenCalledWith(2, category("primary"), null);
     expect(screen.getAllByRole("tab")).toHaveLength(5);
     expect(screen.getByRole("tab", { name: /Primary/ })).toHaveAttribute("aria-selected", "true");
     await waitFor(() =>
@@ -378,7 +428,7 @@ describe("inbox categories", () => {
       "true",
     );
     await waitFor(() =>
-      expect(mailIpc.mailThreadsList).toHaveBeenLastCalledWith(null, category("promotions"), null),
+      expect(mailIpc.mailThreadsList).toHaveBeenLastCalledWith(2, category("promotions"), null),
     );
     const calls = vi.mocked(mailIpc.mailThreadsList).mock.calls.length;
     await userEvent.click(screen.getByRole("tab", { name: /Primary/ }));
@@ -392,7 +442,7 @@ describe("inbox categories", () => {
     expect(screen.getAllByRole("tab")).toHaveLength(3);
     expect(screen.queryByRole("tab", { name: /Social/ })).not.toBeInTheDocument();
     expect(mailIpc.mailThreadsList).toHaveBeenCalledWith(
-      null,
+      2,
       category("primary", ["social", "forums"]),
       null,
     );
@@ -407,7 +457,7 @@ describe("inbox categories", () => {
     await userEvent.click(await screen.findByRole("button", { name: "All in one list" }));
     expect(settingsIpc.settingsSetInboxLayout).toHaveBeenCalledWith("single");
     await waitFor(() => expect(screen.queryByRole("tab")).not.toBeInTheDocument());
-    expect(mailIpc.mailThreadsList).toHaveBeenLastCalledWith(null, { kind: "inbox" }, null);
+    expect(mailIpc.mailThreadsList).toHaveBeenLastCalledWith(2, { kind: "inbox" }, null);
   });
 
   it("has no tabs or layout buttons outside the Inbox", async () => {

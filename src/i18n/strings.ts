@@ -59,6 +59,9 @@ export const strings = {
     emptyMailbox: "Nothing here",
     loadMore: "Load more",
     accountFailed: (email: string) => `Could not load mail for ${email}.`,
+    stillLoading: (email: string) => `Still loading mail for ${email}.`,
+    mailArrived: (email: string) => `Mail for ${email} is ready.`,
+    showMail: "Show mail",
     slowLoading: "This is taking longer than usual. Gmail limits how fast mail can be loaded.",
     rateLimited: (email: string) =>
       `Gmail is limiting requests for ${email}. Wait a moment, then retry.`,

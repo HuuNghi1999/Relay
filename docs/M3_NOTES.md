@@ -8,6 +8,9 @@ Delivered in two stages. **M3a (read)** is described here; **M3b (actions)** is 
 - Inbox, Starred, Snoozed, Sent, Drafts, Archive, Spam, Trash, and user labels (single account only).
 - All Inboxes merges accounts newest first; each row names its account; a failing account shows a banner while
   the others stay visible. 25 conversations per account per page, "Load more".
+- Each account is asked on its own. After 2 seconds the list shows what has arrived and names the accounts still
+  loading; one that answers later is inserted only when you press "Show mail", so rows do not move under the
+  pointer. Retry asks the failed account only.
 - Reader with sender address always visible, recipients, date, attachment names (no download yet).
 - Refresh on launch, on mailbox/account change, and by button. No background fetching.
 - Unread rows differ from read rows by background, text strength, weight and a dot. Each account has a colour
@@ -73,8 +76,7 @@ message. A privacy proxy is not part of this design.
 - Requests are also paced (`src-tauri/src/mail/pacer.rs`): each account spends at most 5,600 units in any minute
   and waits beyond that. The newest list and opening a conversation come first; tab numbers and lists you have
   left stop at 4,200. A list still loading after 6 seconds says why. Only this run's requests are counted, a
-  list you left still finishes in the background, and All Inboxes waits for its slowest account. The lasting
-  fix is the local cache and incremental sync (M5, M6).
+  list you left still finishes in the background. The lasting fix is the local cache and incremental sync (M5, M6).
 - Development builds print the status and reason code of a failed Gmail request to the terminal, never content.
 - No attachment indicator in the list (metadata responses do not include parts).
 - Inline `cid:` images are not shown (attachment download is M4).

@@ -45,7 +45,11 @@ export function ThreadsPanel({
   labelledBy,
 }: ThreadsPanelProps) {
   const { accounts, openConnect } = useAccounts();
-  const { state, refresh, loadMore } = useThreads(accountId, mailbox);
+  const ids =
+    accountId === null
+      ? accounts.filter((a) => a.includeInAllInboxes).map((a) => a.id)
+      : [accountId];
+  const { state, refresh, retry, show, loadMore } = useThreads(ids, mailbox);
   const box = useRef<HTMLDivElement>(null);
   const scrollTop = useRef(0);
 
@@ -93,7 +97,7 @@ export function ThreadsPanel({
                     {strings.mail.reauthenticate}
                   </Button>
                 ) : (
-                  <Button onClick={refresh}>{strings.common.retry}</Button>
+                  <Button onClick={() => void retry(f.accountId)}>{strings.common.retry}</Button>
                 )
               }
             >
@@ -104,8 +108,25 @@ export function ThreadsPanel({
                   : strings.mail.accountFailed(emailOf(f.accountId))}
             </Banner>
           ))}
+          {/* One slot per slow account, so the rows below stay put. */}
+          {ids.map((slow) => {
+            if (state.late.some((l) => l.accountId === slow)) {
+              return (
+                <Banner
+                  key={slow}
+                  action={<Button onClick={() => show(slow)}>{strings.mail.showMail}</Button>}
+                >
+                  {strings.mail.mailArrived(emailOf(slow))}
+                </Banner>
+              );
+            }
+            return state.pending.includes(slow) ? (
+              <Banner key={slow}>{strings.mail.stillLoading(emailOf(slow))}</Banner>
+            ) : null;
+          })}
           {state.page.threads.length === 0 ? (
-            state.page.failures.length === 0 ? (
+            // Never call a mailbox empty while an account is still outstanding.
+            state.page.failures.length + state.pending.length + state.late.length === 0 ? (
               <EmptyState icon={<Inbox size={20} />} title={strings.mail.emptyMailbox} />
             ) : null
           ) : (
@@ -119,7 +140,7 @@ export function ThreadsPanel({
           {state.moreError ? <Banner tone="error">{state.moreError}</Banner> : null}
           {state.page.next.length > 0 ? (
             <div className="rl-more">
-              <Button disabled={state.loadingMore} onClick={() => void loadMore()}>
+              <Button disabled={state.loadingMore} onClick={loadMore}>
                 {state.loadingMore ? strings.common.loading : strings.mail.loadMore}
               </Button>
             </div>
