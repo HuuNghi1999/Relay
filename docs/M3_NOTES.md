@@ -58,8 +58,11 @@ Two independent layers:
 - Mail that is not spam may also hide content (`max-height`, `min-height`, `overflow`, `opacity`, `visibility`),
   which newsletters use for preview text. A `background` is kept only when it is a plain colour.
 - An image that is blocked or not allowed shows its description as a small label instead of a broken-image icon.
-- **Still removed:** `<style>` blocks and `class`, so layouts that depend on them differ from Gmail web. Keeping
-  them needs CSS filtering and is not decided.
+- The message's `<style>` blocks are kept in part (`src-tauri/src/mail/css.rs`), with `class` for them to match.
+  The result is rebuilt from selectors, `@media` queries and the allowed properties only; `url()`, `@import`,
+  `@font-face`, escapes and `<` cannot be written in it. Dark-mode queries are dropped because the frame is white.
+- Spam gets no style sheet and no classes.
+- **Still different from Gmail web:** web fonts, background images, floats and positioning are removed.
 
 ### Spam
 

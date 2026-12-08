@@ -2,6 +2,7 @@
 //! (OPEN_QUESTIONS.md §13), and one account's failure never hides another's mail.
 
 pub mod actions;
+mod css;
 mod pacer;
 pub mod parse;
 pub mod sanitize;

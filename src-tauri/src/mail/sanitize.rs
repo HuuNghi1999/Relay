@@ -10,6 +10,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use ammonia::{Builder, UrlRelative};
 
+use super::css::{self, is_plain_colour};
+
 /// CSS properties that cannot load resources, overlay the app, or run code.
 const SAFE_STYLES: &[&str] = &[
     "color",
@@ -61,23 +63,6 @@ const HIDING_STYLES: &[&str] = &[
     "opacity",
     "visibility",
 ];
-
-/// A colour and nothing else: no images, no `url()`, no escapes.
-fn is_plain_colour(value: &str) -> bool {
-    if let Some(hex) = value.strip_prefix('#') {
-        return matches!(hex.len(), 3 | 4 | 6 | 8) && hex.bytes().all(|b| b.is_ascii_hexdigit());
-    }
-    let function = ["rgb(", "rgba(", "hsl(", "hsla("]
-        .iter()
-        .find_map(|name| value.strip_prefix(name))
-        .and_then(|rest| rest.strip_suffix(')'));
-    match function {
-        Some(args) => args
-            .chars()
-            .all(|c| c.is_ascii_digit() || " ,.%/".contains(c)),
-        None => !value.is_empty() && value.bytes().all(|b| b.is_ascii_alphabetic()),
-    }
-}
 
 /// Rewrites `background: <colour>` as `background-color`, which is allowed. The
 /// shorthand itself is not, because it can load images.
@@ -162,9 +147,12 @@ fn filter_attribute<'v>(
 pub fn html(input: &str, allow_remote_images: bool) -> Sanitized {
     let blocked = Arc::new(AtomicU32::new(0));
     let counter = Arc::clone(&blocked);
-    let html = builder()
+    let properties: Vec<&str> = SAFE_STYLES.iter().chain(HIDING_STYLES).copied().collect();
+    let body = builder()
         .link_rel(Some("noopener noreferrer"))
-        .filter_style_properties(SAFE_STYLES.iter().chain(HIDING_STYLES).copied().collect())
+        .filter_style_properties(properties.iter().copied().collect())
+        // For the rules of the message's own style sheet to match.
+        .add_generic_attributes(["class"])
         .attribute_filter(move |element, attribute, value| {
             if attribute == "style" {
                 return Some(Cow::Owned(colour_backgrounds(value)));
@@ -173,6 +161,13 @@ pub fn html(input: &str, allow_remote_images: bool) -> Sanitized {
         })
         .clean(input)
         .to_string();
+    // ammonia drops `<style>` blocks; what is safe in them is rebuilt here.
+    let rules = css::stylesheet(input, &properties);
+    let html = if rules.is_empty() {
+        body
+    } else {
+        format!("<style>{rules}</style>{body}")
+    };
     Sanitized {
         html,
         blocked_remote_images: blocked.load(Ordering::Relaxed),
@@ -392,6 +387,28 @@ mod tests {
             assert!(!out.contains("background"), "{hostile} -> {out}");
             assert!(!out.contains("t.test"), "{hostile} -> {out}");
         }
+    }
+
+    #[test]
+    fn the_message_style_sheet_is_filtered_and_applied_by_class() {
+        let out = html(
+            "<head><style>.hide{display:none}a{background:url(https://t.test/p)}</style></head>             <div class=\"hide\">x</div>",
+            true,
+        )
+        .html;
+        assert!(
+            out.starts_with("<style>.hide{display:none;}</style>"),
+            "{out}"
+        );
+        assert!(out.contains("class=\"hide\""), "{out}");
+        assert!(!out.contains("t.test"), "{out}");
+    }
+
+    #[test]
+    fn spam_gets_no_style_sheet_and_no_classes() {
+        let out = spam_html("<style>code{display:none}</style><div class=\"hide\">x</div>").html;
+        assert!(!out.contains("<style"), "{out}");
+        assert!(!out.contains("class="), "{out}");
     }
 
     #[test]
