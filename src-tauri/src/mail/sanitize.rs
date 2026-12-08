@@ -51,6 +51,55 @@ const SAFE_STYLES: &[&str] = &[
     "display",
 ];
 
+/// Further properties for mail that is not spam. Newsletters rely on them to
+/// hide preview text. Spam stays without them, so that a sender cannot use
+/// them to hide the written-out address of a link.
+const HIDING_STYLES: &[&str] = &[
+    "max-height",
+    "min-height",
+    "overflow",
+    "opacity",
+    "visibility",
+];
+
+/// A colour and nothing else: no images, no `url()`, no escapes.
+fn is_plain_colour(value: &str) -> bool {
+    if let Some(hex) = value.strip_prefix('#') {
+        return matches!(hex.len(), 3 | 4 | 6 | 8) && hex.bytes().all(|b| b.is_ascii_hexdigit());
+    }
+    let function = ["rgb(", "rgba(", "hsl(", "hsla("]
+        .iter()
+        .find_map(|name| value.strip_prefix(name))
+        .and_then(|rest| rest.strip_suffix(')'));
+    match function {
+        Some(args) => args
+            .chars()
+            .all(|c| c.is_ascii_digit() || " ,.%/".contains(c)),
+        None => !value.is_empty() && value.bytes().all(|b| b.is_ascii_alphabetic()),
+    }
+}
+
+/// Rewrites `background: <colour>` as `background-color`, which is allowed. The
+/// shorthand itself is not, because it can load images.
+fn colour_backgrounds(style: &str) -> String {
+    style
+        .split(';')
+        .map(|declaration| {
+            if let Some((name, value)) = declaration.split_once(':')
+                && name.trim().eq_ignore_ascii_case("background")
+            {
+                let lower = value.trim().to_ascii_lowercase();
+                let colour = lower.strip_suffix("!important").unwrap_or(&lower).trim();
+                if is_plain_colour(colour) {
+                    return format!("background-color:{}", value.trim());
+                }
+            }
+            declaration.to_owned()
+        })
+        .collect::<Vec<_>>()
+        .join(";")
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub struct Sanitized {
     pub html: String,
@@ -115,7 +164,11 @@ pub fn html(input: &str, allow_remote_images: bool) -> Sanitized {
     let counter = Arc::clone(&blocked);
     let html = builder()
         .link_rel(Some("noopener noreferrer"))
+        .filter_style_properties(SAFE_STYLES.iter().chain(HIDING_STYLES).copied().collect())
         .attribute_filter(move |element, attribute, value| {
+            if attribute == "style" {
+                return Some(Cow::Owned(colour_backgrounds(value)));
+            }
             filter_attribute(element, attribute, value, allow_remote_images, &counter)
         })
         .clean(input)
@@ -280,6 +333,64 @@ mod tests {
         assert!(out.contains("color:red"));
         for forbidden in ["url(", "t.test", "position", "z-index"] {
             assert!(!out.contains(forbidden), "{forbidden} in {out}");
+        }
+    }
+
+    #[test]
+    fn hidden_preview_text_stays_hidden() {
+        let out = clean(
+            "<div style=\"max-height:0;overflow:hidden;opacity:0;visibility:hidden\">preview</div>",
+        );
+        for kept in [
+            "max-height:0",
+            "overflow:hidden",
+            "opacity:0",
+            "visibility:hidden",
+        ] {
+            assert!(out.contains(kept), "{kept} missing in {out}");
+        }
+    }
+
+    #[test]
+    fn spam_cannot_use_the_hiding_properties() {
+        let out = spam_html(
+            "<div style=\"max-height:0;overflow:hidden;opacity:0;visibility:hidden;background:red\">x</div>",
+        )
+        .html;
+        for removed in [
+            "max-height",
+            "overflow",
+            "opacity",
+            "visibility",
+            "background",
+        ] {
+            assert!(!out.contains(removed), "{removed} in {out}");
+        }
+    }
+
+    #[test]
+    fn background_keeps_a_plain_colour_only() {
+        for colour in [
+            "#0a66c2",
+            "#FFF",
+            "white",
+            "rgb(10, 102, 194)",
+            "red !important",
+        ] {
+            let out = clean(&format!("<div style=\"background: {colour}\">x</div>"));
+            assert!(out.contains("background-color:"), "{colour} -> {out}");
+        }
+        for hostile in [
+            "url(https://t.test/p)",
+            "#fff url(https://t.test/p)",
+            r"u\72l(https://t.test/p)",
+            "image-set('https://t.test/p' 1x)",
+            "rgb(url(https://t.test/p))",
+            "var(--x)",
+        ] {
+            let out = clean(&format!("<div style=\"background: {hostile}\">x</div>"));
+            assert!(!out.contains("background"), "{hostile} -> {out}");
+            assert!(!out.contains("t.test"), "{hostile} -> {out}");
         }
     }
 

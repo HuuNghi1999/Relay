@@ -53,6 +53,14 @@ Two independent layers:
    referrer. Links are intercepted and the real address is confirmed before opening; Rust only opens
    `http`, `https`, and `mailto`.
 
+### Fidelity
+
+- Mail that is not spam may also hide content (`max-height`, `min-height`, `overflow`, `opacity`, `visibility`),
+  which newsletters use for preview text. A `background` is kept only when it is a plain colour.
+- An image that is blocked or not allowed shows its description as a small label instead of a broken-image icon.
+- **Still removed:** `<style>` blocks and `class`, so layouts that depend on them differ from Gmail web. Keeping
+  them needs CSS filtering and is not decided.
+
 ### Spam
 
 A message with Gmail's `SPAM` label is treated more strictly, decided in Rust for each message:

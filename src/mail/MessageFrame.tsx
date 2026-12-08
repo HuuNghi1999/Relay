@@ -21,8 +21,11 @@ export function frameDocument(html: string, allowRemoteImages: boolean): string 
     `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src ${images}">` +
     '<meta name="referrer" content="no-referrer">' +
     "<style>html,body{margin:0;padding:0}body{padding:12px;background:#fff;color:#191b23;" +
-    "font:14px/1.5 'Segoe UI',sans-serif;overflow-wrap:anywhere}img{max-width:100%;height:auto}" +
+    // Not `anywhere`: it lets table columns shrink to one letter wide.
+    "font:14px/1.5 'Segoe UI',sans-serif;overflow-wrap:break-word}img[src]{max-width:100%;height:auto}" +
     "table{max-width:100%}" +
+    ".rl-image{display:inline-block;padding:0 4px;border-radius:4px;background:#f1f3f8;" +
+    "color:#5c6070;font:12px/1.5 'Segoe UI',sans-serif}" +
     // Spam links, written out by the sanitizer. Inherited sender styles must
     // not be able to shrink or hide the real address.
     ".rl-link{text-decoration:underline dashed}" +
@@ -33,6 +36,27 @@ export function frameDocument(html: string, allowRemoteImages: boolean): string 
     html +
     "</body></html>"
   );
+}
+
+/**
+ * Replaces images that have no source (blocked, or not allowed) so the frame
+ * shows no broken-image icons. The description becomes a small text label;
+ * images without one keep their space, empty.
+ */
+export function tidyBlockedImages(doc: Document): void {
+  doc.querySelectorAll("img:not([src])").forEach((node) => {
+    const img = node as HTMLImageElement;
+    const alt = img.getAttribute("alt")?.trim();
+    if (!alt) {
+      img.style.visibility = "hidden";
+      return;
+    }
+    const label = doc.createElement("span");
+    label.className = "rl-image";
+    // Text only: the description comes from the sender.
+    label.textContent = alt;
+    img.replaceWith(label);
+  });
 }
 
 /**
@@ -47,6 +71,7 @@ export function MessageFrame({ html, allowRemoteImages, title, onLink }: Message
     (event: SyntheticEvent<HTMLIFrameElement>) => {
       const doc = event.currentTarget.contentDocument;
       if (!doc?.body) return;
+      tidyBlockedImages(doc);
       const measure = () => setHeight(Math.ceil(doc.documentElement.scrollHeight));
       measure();
       doc.querySelectorAll("img").forEach((img) => img.addEventListener("load", measure));

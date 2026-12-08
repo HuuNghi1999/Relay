@@ -44,7 +44,7 @@ import * as settingsIpc from "../ipc/settings";
 import { InboxSettingsProvider } from "../settings/InboxSettingsProvider";
 import { ThemeProvider } from "../theme/ThemeProvider";
 import { fileSize, listDate } from "./format";
-import { frameDocument } from "./MessageFrame";
+import { frameDocument, tidyBlockedImages } from "./MessageFrame";
 
 const ONE_LIST = { inboxLayout: "single", hiddenCategories: [] } satisfies Partial<Settings>;
 const TABS = { inboxLayout: "categories", hiddenCategories: [] } satisfies Partial<Settings>;
@@ -605,5 +605,22 @@ describe("helpers", () => {
     expect(listDate(new Date(2025, 0, 2).getTime(), now)).toBe("Jan 2, 2025");
     expect(fileSize(900)).toBe("900 B");
     expect(fileSize(1.5 * 1024 * 1024)).toBe("1.5 MB");
+  });
+});
+
+describe("blocked images", () => {
+  it("shows the description as text and never as markup", () => {
+    const doc = new DOMParser().parseFromString(
+      '<a href="https://a.test/"><img alt="&lt;b&gt;Logo&lt;/b&gt;"></a>' +
+        '<img width="1" height="1" alt=""><img src="data:image/png;base64,AAAA" alt="kept">',
+      "text/html",
+    );
+    tidyBlockedImages(doc);
+
+    expect(doc.querySelector("a .rl-image")?.textContent).toBe("<b>Logo</b>");
+    expect(doc.querySelector("b")).toBeNull();
+    const [spacer, loaded] = [...doc.querySelectorAll("img")];
+    expect(spacer?.style.visibility).toBe("hidden");
+    expect(loaded?.getAttribute("alt")).toBe("kept");
   });
 });
