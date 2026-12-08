@@ -192,7 +192,7 @@ async fn expired_and_excluded_accounts_are_handled_without_calling_gmail_for_the
 #[tokio::test]
 async fn opening_a_thread_sanitizes_and_caches_it_per_account() {
     let f = fixture(false).await;
-    let view = f.mail.thread(f.a, "a1", &[], false).await.unwrap();
+    let view = f.mail.thread(f.a, "a1", &[], false, false).await.unwrap();
     assert_eq!(view.subject, "Subject a1");
     assert_eq!(view.messages[0].from.email, "alice@example.test");
     assert_eq!(view.messages[0].blocked_remote_images, 1);
@@ -201,14 +201,14 @@ async fn opening_a_thread_sanitizes_and_caches_it_per_account() {
     let calls = f.server.requests().len();
     let shown = f
         .mail
-        .thread(f.a, "a1", &["m-a1".to_string()], false)
+        .thread(f.a, "a1", &["m-a1".to_string()], false, false)
         .await
         .unwrap();
     assert!(shown.messages[0].html.contains("https://t.test/p"));
     assert_eq!(f.server.requests().len(), calls, "served from memory");
 
     f.mail.forget(f.a);
-    f.mail.thread(f.a, "a1", &[], false).await.unwrap();
+    f.mail.thread(f.a, "a1", &[], false, false).await.unwrap();
     assert!(f.server.requests().len() > calls, "refetched after forget");
 }
 
@@ -217,13 +217,13 @@ async fn spam_is_recognised_from_gmail_and_never_loads_images_even_when_asked() 
     let f = fixture(false).await;
     let view = f
         .mail
-        .thread(f.a, "s1", &["m-s1".to_string()], false)
+        .thread(f.a, "s1", &["m-s1".to_string()], false, false)
         .await
         .unwrap();
     assert!(view.messages[0].spam);
     assert!(!view.messages[0].html.contains("t.test"));
 
-    let normal = f.mail.thread(f.a, "a1", &[], false).await.unwrap();
+    let normal = f.mail.thread(f.a, "a1", &[], false, false).await.unwrap();
     assert!(!normal.messages[0].spam);
 }
 
@@ -319,13 +319,13 @@ async fn unchanged_conversations_are_not_fetched_again() {
 async fn actions_use_the_owning_account_and_update_what_is_cached() {
     let f = fixture(false).await;
     f.mail.list(Scope::All, Mailbox::Inbox, None).await.unwrap();
-    let before = f.mail.thread(f.a, "a1", &[], false).await.unwrap();
+    let before = f.mail.thread(f.a, "a1", &[], false, false).await.unwrap();
     assert!(before.unread && before.in_inbox && !before.starred);
 
     for action in [ThreadAction::MarkRead, ThreadAction::Archive] {
         f.mail.act(f.a, "a1", action).await.unwrap();
     }
-    let after = f.mail.thread(f.a, "a1", &[], false).await.unwrap();
+    let after = f.mail.thread(f.a, "a1", &[], false, false).await.unwrap();
     assert!(!after.unread && !after.in_inbox);
 
     let posts: Vec<String> = f
@@ -353,7 +353,7 @@ async fn actions_use_the_owning_account_and_update_what_is_cached() {
 #[tokio::test]
 async fn a_star_goes_on_the_newest_message_and_unknown_accounts_are_refused() {
     let f = fixture(false).await;
-    f.mail.thread(f.a, "a1", &[], false).await.unwrap();
+    f.mail.thread(f.a, "a1", &[], false, false).await.unwrap();
     f.mail.act(f.a, "a1", ThreadAction::Star).await.unwrap();
     let requests = f.server.requests();
     assert!(
@@ -362,7 +362,13 @@ async fn a_star_goes_on_the_newest_message_and_unknown_accounts_are_refused() {
             .unwrap()
             .starts_with("POST /gmail/messages/m-a1/modify ")
     );
-    assert!(f.mail.thread(f.a, "a1", &[], false).await.unwrap().starred);
+    assert!(
+        f.mail
+            .thread(f.a, "a1", &[], false, false)
+            .await
+            .unwrap()
+            .starred
+    );
 
     let calls = f.server.requests().len();
     assert!(f.mail.act(999, "a1", ThreadAction::Trash).await.is_err());
@@ -392,4 +398,16 @@ async fn labels_are_listed_for_one_account_only() {
             .await
             .is_err()
     );
+}
+
+#[tokio::test]
+async fn the_images_setting_never_applies_to_spam() {
+    let f = fixture(false).await;
+    let normal = f.mail.thread(f.a, "a1", &[], true, false).await.unwrap();
+    assert!(normal.messages[0].images_allowed);
+    assert_eq!(normal.messages[0].blocked_remote_images, 0);
+
+    let spam = f.mail.thread(f.a, "s1", &[], true, false).await.unwrap();
+    assert!(!spam.messages[0].images_allowed);
+    assert_eq!(spam.messages[0].blocked_remote_images, 1);
 }

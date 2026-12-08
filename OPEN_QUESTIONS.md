@@ -97,6 +97,7 @@ This file separates known requirements from unresolved implementation choices. T
 
 - **DECIDED:** mail data is cached **in memory only**; nothing from messages is written to disk. At-rest encryption is chosen before any persistent mail cache (local search, offline reading).
 - **DECIDED:** show sanitized HTML in an isolated context with **remote images blocked by default** (per-message opt-in); links show their real address before opening. Safe rendering moves from M7 into M3.
+- **DECIDED (2026-12-08):** the user can turn on automatic loading of remote images in Settings. Off by default; never applies to spam.
 - **DECIDED:** opening an unread conversation marks it read in Gmail (built).
 - **DECIDED:** refresh on launch, on mailbox/account change, and by button. No periodic fetching until M6.
 - M3 is delivered in two stages: M3a (read) and M3b (actions).

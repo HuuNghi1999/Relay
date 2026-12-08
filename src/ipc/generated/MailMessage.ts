@@ -10,4 +10,8 @@ spam: boolean,
 /**
  * Already sanitized; still only ever rendered in a sandboxed frame.
  */
-html: string, blockedRemoteImages: number, attachments: Array<MailAttachment>, };
+html: string, blockedRemoteImages: number, 
+/**
+ * HTTPS images may load in this message: asked for, or the setting is on.
+ */
+imagesAllowed: boolean, attachments: Array<MailAttachment>, };

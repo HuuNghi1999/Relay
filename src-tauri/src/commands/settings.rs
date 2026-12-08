@@ -72,3 +72,15 @@ pub async fn settings_set_hidden_categories(
     })
     .await
 }
+
+#[tauri::command]
+pub async fn settings_set_load_remote_images(
+    app: AppHandle,
+    db: State<'_, Db>,
+    load: bool,
+) -> Result<Settings, AppError> {
+    save(&app, &db, move |c| {
+        settings::save_load_remote_images(c, load)
+    })
+    .await
+}

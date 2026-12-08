@@ -11,7 +11,8 @@ const LAYOUTS: ReadonlyArray<{ value: InboxLayout; label: string; help: string }
 ];
 
 export function InboxPanel() {
-  const { inboxLayout, hiddenCategories, setLayout, setHidden } = useInboxSettings();
+  const { inboxLayout, hiddenCategories, loadRemoteImages, setLayout, setHidden, setLoadImages } =
+    useInboxSettings();
   const [failed, setFailed] = useState(false);
   const tabsInactive = inboxLayout === "single";
 
@@ -88,6 +89,25 @@ export function InboxPanel() {
             </li>
           );
         })}
+      </ul>
+
+      <h2 className="rl-title-md">{strings.inbox.images}</h2>
+      <p className="rl-body-sm rl-muted">{strings.inbox.imagesHelp}</p>
+      <ul className="rl-toggles">
+        <li>
+          <label className="rl-toggle rl-body-md">
+            <span>{strings.inbox.loadImagesAutomatically}</span>
+            <span className="rl-toggle__control">
+              <input
+                type="checkbox"
+                role="switch"
+                aria-label={strings.inbox.loadImagesAutomatically}
+                checked={loadRemoteImages}
+                onChange={(e) => void save(setLoadImages(e.target.checked))}
+              />
+            </span>
+          </label>
+        </li>
       </ul>
     </div>
   );

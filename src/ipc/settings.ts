@@ -11,6 +11,7 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: "system",
   inboxLayout: "categories",
   hiddenCategories: [],
+  loadRemoteImages: false,
 };
 
 const THEMES: ReadonlySet<string> = new Set<Theme>(["light", "dark", "system"]);
@@ -28,10 +29,14 @@ const oneOf = (set: ReadonlySet<string>, value: unknown) =>
 
 export function isSettings(value: unknown): value is Settings {
   if (typeof value !== "object" || value === null) return false;
-  const { theme, inboxLayout, hiddenCategories } = value as Record<string, unknown>;
+  const { theme, inboxLayout, hiddenCategories, loadRemoteImages } = value as Record<
+    string,
+    unknown
+  >;
   return (
     oneOf(THEMES, theme) &&
     oneOf(LAYOUTS, inboxLayout) &&
+    typeof loadRemoteImages === "boolean" &&
     Array.isArray(hiddenCategories) &&
     hiddenCategories.every((c) => oneOf(HIDEABLE, c))
   );
@@ -57,6 +62,10 @@ export function settingsSetInboxLayout(layout: InboxLayout): Promise<Settings> {
 
 export function settingsSetHiddenCategories(hidden: InboxCategory[]): Promise<Settings> {
   return validated(call("settings_set_hidden_categories", { hidden }));
+}
+
+export function settingsSetLoadRemoteImages(load: boolean): Promise<Settings> {
+  return validated(call("settings_set_load_remote_images", { load }));
 }
 
 /** Subscribes to settings changes made anywhere (including other windows). */

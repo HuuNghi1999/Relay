@@ -88,6 +88,10 @@ the user opts in, and the app UI itself loads no remote images.
 Loading images contacts the sender's server directly, which reveals your IP address and that you opened the
 message. A privacy proxy is not part of this design.
 
+Settings → Inbox has "Load images automatically", **off by default**. When on, HTTPS images load in every opened
+message that is not spam, including tracking pixels. Rust reads the setting; if it cannot, images stay blocked.
+Plain `http` images are never loaded.
+
 ## Limitations
 
 - Mailbox lists cost one request per conversation (Gmail's list returns ids only). Gmail allows each user 6,000

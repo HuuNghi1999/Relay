@@ -23,6 +23,7 @@ vi.mock("../ipc/settings", () => ({
   settingsSetTheme: vi.fn(),
   settingsSetInboxLayout: vi.fn(),
   settingsSetHiddenCategories: vi.fn(),
+  settingsSetLoadRemoteImages: vi.fn(),
 }));
 vi.mock("../ipc/windowControls", () => ({
   windowControls: {
@@ -46,8 +47,16 @@ import { ThemeProvider } from "../theme/ThemeProvider";
 import { fileSize, listDate } from "./format";
 import { frameDocument, tidyBlockedImages } from "./MessageFrame";
 
-const ONE_LIST = { inboxLayout: "single", hiddenCategories: [] } satisfies Partial<Settings>;
-const TABS = { inboxLayout: "categories", hiddenCategories: [] } satisfies Partial<Settings>;
+const ONE_LIST = {
+  inboxLayout: "single",
+  hiddenCategories: [],
+  loadRemoteImages: false,
+} satisfies Partial<Settings>;
+const TABS = {
+  inboxLayout: "categories",
+  hiddenCategories: [],
+  loadRemoteImages: false,
+} satisfies Partial<Settings>;
 
 const account = (id: number): AccountSummary => ({
   id,
@@ -86,7 +95,9 @@ const answers =
   (accountId: number | null): Promise<MailPage> =>
     Promise.resolve(page({ threads: rows[accountId ?? 0] ?? [] }));
 
-function renderApp(inbox: Pick<Settings, "inboxLayout" | "hiddenCategories"> = ONE_LIST) {
+type Inbox = Pick<Settings, "inboxLayout" | "hiddenCategories" | "loadRemoteImages">;
+
+function renderApp(inbox: Inbox = ONE_LIST) {
   installMatchMedia(false);
   render(
     <ThemeProvider initial={{ theme: "light" }}>
@@ -317,6 +328,7 @@ describe("reading", () => {
           spam: false,
           html: "<p>hello</p>",
           blockedRemoteImages: 2,
+          imagesAllowed: false,
           attachments: [{ filename: "bill.pdf", mimeType: "application/pdf", size: 2048 }],
         },
       ],
@@ -353,6 +365,18 @@ describe("reading", () => {
     );
   });
 
+  it("allows images without asking when Rust says so", async () => {
+    const thread = await mailIpc.mailThreadGet(1, "a", [], true);
+    vi.mocked(mailIpc.mailThreadGet).mockResolvedValue({
+      ...thread,
+      messages: thread.messages.map((m) => ({ ...m, imagesAllowed: true })),
+    });
+    const message = await open();
+    const frame = within(message).getByTitle("Content of the message from Your Bank");
+    expect(frame.getAttribute("srcdoc")).toContain("img-src data: https:");
+    expect(screen.queryByRole("button", { name: "Load images" })).not.toBeInTheDocument();
+  });
+
   it("returns to the list", async () => {
     await open();
     await userEvent.click(screen.getByRole("button", { name: "Back" }));
@@ -378,6 +402,8 @@ describe("spam", () => {
           spam: true,
           html: "<p>claim</p>",
           blockedRemoteImages: 3,
+          // Even if this were wrong, spam must not load images.
+          imagesAllowed: true,
           attachments: [],
         },
       ],
@@ -443,7 +469,7 @@ describe("inbox categories", () => {
   });
 
   it("leaves hidden tabs out and tells Gmail they belong to Primary", async () => {
-    renderApp({ inboxLayout: "categories", hiddenCategories: ["social", "forums"] });
+    renderApp({ ...TABS, hiddenCategories: ["social", "forums"] });
     await screen.findByRole("button", { name: /Subject a/ });
     expect(screen.getAllByRole("tab")).toHaveLength(3);
     expect(screen.queryByRole("tab", { name: /Social/ })).not.toBeInTheDocument();
@@ -474,11 +500,29 @@ describe("inbox categories", () => {
     expect(screen.queryByRole("button", { name: "By category" })).not.toBeInTheDocument();
   });
 
+  it("turns on automatic image loading only when asked", async () => {
+    vi.mocked(settingsIpc.settingsSetLoadRemoteImages).mockResolvedValue({
+      theme: "light",
+      inboxLayout: "categories",
+      hiddenCategories: [],
+      loadRemoteImages: true,
+    });
+    renderApp(TABS);
+    await userEvent.click(screen.getByRole("button", { name: "Settings" }));
+    await userEvent.click(screen.getByRole("button", { name: "Inbox", current: false }));
+    const images = screen.getByRole("switch", { name: "Load images automatically" });
+    expect(images).not.toBeChecked();
+    await userEvent.click(images);
+    expect(settingsIpc.settingsSetLoadRemoteImages).toHaveBeenCalledWith(true);
+    await waitFor(() => expect(images).toBeChecked());
+  });
+
   it("hides a tab from Settings, and says why switches are off in one list", async () => {
     vi.mocked(settingsIpc.settingsSetHiddenCategories).mockResolvedValue({
       theme: "light",
       inboxLayout: "categories",
       hiddenCategories: ["social"],
+      loadRemoteImages: false,
     });
     renderApp(TABS);
     await userEvent.click(screen.getByRole("button", { name: "Settings" }));

@@ -122,6 +122,10 @@ export const strings = {
     },
     unreadCount: (n: string) => `${n} unread`,
     saveFailed: "Could not save your inbox choice. Try again.",
+    images: "Images",
+    imagesHelp:
+      "Loading images tells the sender that you opened the message, when, and from which IP address. Spam never loads images.",
+    loadImagesAutomatically: "Load images automatically",
     layoutHelp:
       "Applies to every account. You can also change it with the buttons above the Inbox.",
     byCategoryHelp: "Tabs for Primary and other categories. Default.",

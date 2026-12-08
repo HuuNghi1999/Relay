@@ -82,6 +82,7 @@ pub fn run() {
         commands::settings::settings_set_theme,
         commands::settings::settings_set_inbox_layout,
         commands::settings::settings_set_hidden_categories,
+        commands::settings::settings_set_load_remote_images,
         spikes::commands::spike_credential_manager,
         spikes::commands::spike_sqlite,
         spikes::commands::spike_toast,
@@ -107,6 +108,7 @@ pub fn run() {
         commands::settings::settings_set_theme,
         commands::settings::settings_set_inbox_layout,
         commands::settings::settings_set_hidden_categories,
+        commands::settings::settings_set_load_remote_images,
     ]);
 
     builder

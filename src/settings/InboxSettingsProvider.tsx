@@ -4,15 +4,17 @@ import {
   onSettingsChanged,
   settingsSetHiddenCategories,
   settingsSetInboxLayout,
+  settingsSetLoadRemoteImages,
 } from "../ipc/settings";
 import type { InboxCategory, InboxLayout, Settings } from "../ipc/settings";
 
-type InboxSettings = Pick<Settings, "inboxLayout" | "hiddenCategories">;
+type InboxSettings = Pick<Settings, "inboxLayout" | "hiddenCategories" | "loadRemoteImages">;
 
 interface InboxSettingsValue extends InboxSettings {
-  /** Both persist in Rust and reject if saving fails; the old choice stays. */
+  /** All persist in Rust and reject if saving fails; the old choice stays. */
   setLayout: (layout: InboxLayout) => Promise<void>;
   setHidden: (hidden: InboxCategory[]) => Promise<void>;
+  setLoadImages: (load: boolean) => Promise<void>;
 }
 
 const Context = createContext<InboxSettingsValue | null>(null);
@@ -48,14 +50,20 @@ export function InboxSettingsProvider({
     setSettings(await settingsSetHiddenCategories(hidden));
   }, []);
 
+  const setLoadImages = useCallback(async (load: boolean) => {
+    setSettings(await settingsSetLoadRemoteImages(load));
+  }, []);
+
   const value = useMemo(
     () => ({
       inboxLayout: settings.inboxLayout,
       hiddenCategories: settings.hiddenCategories,
+      loadRemoteImages: settings.loadRemoteImages,
       setLayout,
       setHidden,
+      setLoadImages,
     }),
-    [settings.inboxLayout, settings.hiddenCategories, setLayout, setHidden],
+    [settings, setLayout, setHidden, setLoadImages],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

@@ -3,4 +3,8 @@ import type { InboxCategory } from "./InboxCategory";
 import type { InboxLayout } from "./InboxLayout";
 import type { Theme } from "./Theme";
 
-export type Settings = { theme: Theme, inboxLayout: InboxLayout, hiddenCategories: Array<InboxCategory>, };
+export type Settings = { theme: Theme, inboxLayout: InboxLayout, hiddenCategories: Array<InboxCategory>, 
+/**
+ * Off by default: loading tells the sender the message was opened.
+ */
+loadRemoteImages: boolean, };

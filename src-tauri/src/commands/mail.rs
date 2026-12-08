@@ -7,10 +7,11 @@ use tauri::{AppHandle, State};
 use tauri_plugin_opener::OpenerExt;
 use ts_rs::TS;
 
+use crate::db::Db;
 use crate::error::{AppError, ErrorCode};
 use crate::mail::actions::ThreadAction;
 use crate::mail::{self, MailService, parse};
-use crate::settings::InboxCategory;
+use crate::settings::{self, InboxCategory};
 
 type Service<'a> = State<'a, Arc<MailService>>;
 
@@ -114,6 +115,8 @@ pub struct MailMessage {
     /// Already sanitized; still only ever rendered in a sandboxed frame.
     pub html: String,
     pub blocked_remote_images: u32,
+    /// HTTPS images may load in this message: asked for, or the setting is on.
+    pub images_allowed: bool,
     pub attachments: Vec<MailAttachment>,
 }
 
@@ -258,14 +261,26 @@ pub async fn mail_threads_list(
 #[tauri::command]
 pub async fn mail_thread_get(
     service: Service<'_>,
+    db: State<'_, Db>,
     account_id: i64,
     thread_id: String,
     show_images_for: Vec<String>,
     refresh: bool,
 ) -> Result<MailThread, AppError> {
     valid_id(&thread_id)?;
+    // If the setting cannot be read, images stay blocked.
+    let all_images = db
+        .run(|conn| settings::load(conn))
+        .await
+        .is_ok_and(|s| s.load_remote_images);
     let view = service
-        .thread(account_id, &thread_id, &show_images_for, refresh)
+        .thread(
+            account_id,
+            &thread_id,
+            &show_images_for,
+            all_images,
+            refresh,
+        )
         .await?;
     Ok(MailThread {
         account_id: view.account_id,
@@ -289,6 +304,7 @@ pub async fn mail_thread_get(
                 spam: m.spam,
                 html: m.html,
                 blocked_remote_images: m.blocked_remote_images,
+                images_allowed: m.images_allowed,
                 attachments: m
                     .attachments
                     .into_iter()

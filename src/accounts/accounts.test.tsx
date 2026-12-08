@@ -61,7 +61,9 @@ function renderApp() {
   installMatchMedia(false);
   render(
     <ThemeProvider initial={{ theme: "light" }}>
-      <InboxSettingsProvider initial={{ inboxLayout: "single", hiddenCategories: [] }}>
+      <InboxSettingsProvider
+        initial={{ inboxLayout: "single", hiddenCategories: [], loadRemoteImages: false }}
+      >
         <AccountsProvider>
           <App />
         </AccountsProvider>

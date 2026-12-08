@@ -9,6 +9,7 @@ use crate::error::AppError;
 const THEME_KEY: &str = "theme";
 const LAYOUT_KEY: &str = "inbox_layout";
 const HIDDEN_KEY: &str = "inbox_hidden_categories";
+const IMAGES_KEY: &str = "load_remote_images";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
@@ -121,6 +122,8 @@ pub struct Settings {
     pub theme: Theme,
     pub inbox_layout: InboxLayout,
     pub hidden_categories: Vec<InboxCategory>,
+    /// Off by default: loading tells the sender the message was opened.
+    pub load_remote_images: bool,
 }
 
 impl Default for Settings {
@@ -129,6 +132,7 @@ impl Default for Settings {
             theme: Theme::System,
             inbox_layout: InboxLayout::Categories,
             hidden_categories: Vec::new(),
+            load_remote_images: false,
         }
     }
 }
@@ -169,10 +173,13 @@ pub fn load(conn: &Connection) -> Result<Settings, AppError> {
         Some(stored) => hideable(|c| stored.split(',').any(|name| name == c.as_str())),
         None => defaults.hidden_categories,
     };
+    // Anything but an exact "true" keeps images blocked.
+    let load_remote_images = read(conn, IMAGES_KEY)?.as_deref() == Some("true");
     Ok(Settings {
         theme,
         inbox_layout,
         hidden_categories,
+        load_remote_images,
     })
 }
 
@@ -190,6 +197,10 @@ pub fn save_hidden_categories(conn: &Connection, hidden: &[InboxCategory]) -> Re
         .map(InboxCategory::as_str)
         .collect();
     write(conn, HIDDEN_KEY, &names.join(","))
+}
+
+pub fn save_load_remote_images(conn: &Connection, load: bool) -> Result<(), AppError> {
+    write(conn, IMAGES_KEY, if load { "true" } else { "false" })
 }
 
 #[cfg(test)]
@@ -247,6 +258,18 @@ mod tests {
         assert_eq!(settings.hidden_categories, vec![Social, Forums]);
         save_hidden_categories(&c, &[]).unwrap();
         assert!(load(&c).unwrap().hidden_categories.is_empty());
+    }
+
+    #[test]
+    fn remote_images_stay_blocked_unless_turned_on() {
+        let c = conn();
+        assert!(!load(&c).unwrap().load_remote_images);
+        save_load_remote_images(&c, true).unwrap();
+        assert!(load(&c).unwrap().load_remote_images);
+        save_load_remote_images(&c, false).unwrap();
+        assert!(!load(&c).unwrap().load_remote_images);
+        write(&c, IMAGES_KEY, "yes").unwrap();
+        assert!(!load(&c).unwrap().load_remote_images);
     }
 
     #[test]

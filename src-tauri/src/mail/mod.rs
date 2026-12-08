@@ -144,6 +144,7 @@ pub struct MessageView {
     pub spam: bool,
     pub html: String,
     pub blocked_remote_images: u32,
+    pub images_allowed: bool,
     pub attachments: Vec<parse::Attachment>,
 }
 
@@ -380,6 +381,7 @@ impl MailService {
         account_id: i64,
         thread_id: &str,
         show_images_for: &[String],
+        all_images: bool,
         refresh: bool,
     ) -> Result<ThreadView, AppError> {
         // Fails for removed accounts even if something is still cached.
@@ -402,7 +404,7 @@ impl MailService {
                 thread
             }
         };
-        Ok(view(account_id, &thread, show_images_for))
+        Ok(view(account_id, &thread, show_images_for, all_images))
     }
 
     /// Changes a conversation in Gmail, then mirrors it in what is cached.
@@ -699,16 +701,21 @@ fn summarize(account_id: i64, thread: &Thread, snippet: &str) -> Option<ThreadSu
     })
 }
 
-fn view(account_id: i64, thread: &Thread, show_images_for: &[String]) -> ThreadView {
+fn view(
+    account_id: i64,
+    thread: &Thread,
+    show_images_for: &[String],
+    all_images: bool,
+) -> ThreadView {
     let messages = thread
         .messages
         .iter()
         .map(|m| {
             let content = parse::content(&m.payload);
             let spam = has_label(m, "SPAM");
-            let allow = show_images_for.contains(&m.id);
+            // Spam never loads images, whatever was asked or set.
+            let allow = !spam && (all_images || show_images_for.contains(&m.id));
             let body = match (&content.html, &content.text) {
-                // Spam ignores any request for images.
                 (Some(html), _) if spam => sanitize::spam_html(html),
                 (Some(html), _) => sanitize::html(html, allow),
                 (None, Some(text)) => sanitize::plain_text(text),
@@ -729,6 +736,7 @@ fn view(account_id: i64, thread: &Thread, show_images_for: &[String]) -> ThreadV
                 spam,
                 html: body.html,
                 blocked_remote_images: body.blocked_remote_images,
+                images_allowed: allow,
                 attachments: content.attachments,
             }
         })

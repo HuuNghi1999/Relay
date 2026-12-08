@@ -203,7 +203,7 @@ export function ThreadReader({
                     {strings.mail.spamWarningBody} {strings.mail.notSpamHint}
                   </Banner>
                 ) : null}
-                {!m.spam && m.blockedRemoteImages > 0 ? (
+                {!m.spam && !m.imagesAllowed && m.blockedRemoteImages > 0 ? (
                   <Banner
                     action={
                       <Button onClick={() => setImages((ids) => [...ids, m.id])}>
@@ -216,7 +216,7 @@ export function ThreadReader({
                 ) : null}
                 <MessageFrame
                   html={m.html}
-                  allowRemoteImages={!m.spam && images.includes(m.id)}
+                  allowRemoteImages={!m.spam && m.imagesAllowed}
                   title={strings.mail.messageBody(sender)}
                   onLink={m.spam ? ignoreLink : setLink}
                 />
