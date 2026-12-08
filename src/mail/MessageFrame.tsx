@@ -22,7 +22,14 @@ export function frameDocument(html: string, allowRemoteImages: boolean): string 
     '<meta name="referrer" content="no-referrer">' +
     "<style>html,body{margin:0;padding:0}body{padding:12px;background:#fff;color:#191b23;" +
     "font:14px/1.5 'Segoe UI',sans-serif;overflow-wrap:anywhere}img{max-width:100%;height:auto}" +
-    "table{max-width:100%}</style></head><body>" +
+    "table{max-width:100%}" +
+    // Spam links, written out by the sanitizer. Inherited sender styles must
+    // not be able to shrink or hide the real address.
+    ".rl-link{text-decoration:underline dashed}" +
+    ".rl-link-address{display:inline;padding:0 4px;border:1px solid #c3c6d7;border-radius:4px;" +
+    "background:#fff;color:#434655;font:12px/1.5 Consolas,monospace;letter-spacing:normal;" +
+    "text-transform:none;white-space:normal;word-break:break-all}" +
+    "</style></head><body>" +
     html +
     "</body></html>"
   );

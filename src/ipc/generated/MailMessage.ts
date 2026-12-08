@@ -4,6 +4,10 @@ import type { MailAttachment } from "./MailAttachment";
 
 export type MailMessage = { id: string, from: MailAddress, to: Array<MailAddress>, cc: Array<MailAddress>, dateMs: number, unread: boolean, 
 /**
+ * Gmail marked it as spam; `html` then has no links and no remote images.
+ */
+spam: boolean, 
+/**
  * Already sanitized; still only ever rendered in a sandboxed frame.
  */
 html: string, blockedRemoteImages: number, attachments: Array<MailAttachment>, };

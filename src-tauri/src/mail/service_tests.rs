@@ -57,6 +57,9 @@ fn route(request: &str, broken_b: bool) -> (u16, String) {
     if line.contains("/threads/a1") {
         return (200, thread_json("a1", "alice", 1000, r#""INBOX","UNREAD""#));
     }
+    if line.contains("/threads/s1") {
+        return (200, thread_json("s1", "mallory", 3000, r#""SPAM""#));
+    }
     if line.contains("/threads/b1") {
         return (200, thread_json("b1", "bob", 2000, r#""INBOX","STARRED""#));
     }
@@ -201,6 +204,21 @@ async fn opening_a_thread_sanitizes_and_caches_it_per_account() {
     f.mail.forget(f.a);
     f.mail.thread(f.a, "a1", &[], false).await.unwrap();
     assert!(f.server.requests().len() > calls, "refetched after forget");
+}
+
+#[tokio::test]
+async fn spam_is_recognised_from_gmail_and_never_loads_images_even_when_asked() {
+    let f = fixture(false).await;
+    let view = f
+        .mail
+        .thread(f.a, "s1", &["m-s1".to_string()], false)
+        .await
+        .unwrap();
+    assert!(view.messages[0].spam);
+    assert!(!view.messages[0].html.contains("t.test"));
+
+    let normal = f.mail.thread(f.a, "a1", &[], false).await.unwrap();
+    assert!(!normal.messages[0].spam);
 }
 
 #[tokio::test]

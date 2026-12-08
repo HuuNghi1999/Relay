@@ -101,6 +101,8 @@ pub struct MailMessage {
     #[ts(type = "number")]
     pub date_ms: i64,
     pub unread: bool,
+    /// Gmail marked it as spam; `html` then has no links and no remote images.
+    pub spam: bool,
     /// Already sanitized; still only ever rendered in a sandboxed frame.
     pub html: String,
     pub blocked_remote_images: u32,
@@ -256,6 +258,7 @@ pub async fn mail_thread_get(
                 cc: m.cc.into_iter().map(address).collect(),
                 date_ms: m.date_ms,
                 unread: m.unread,
+                spam: m.spam,
                 html: m.html,
                 blocked_remote_images: m.blocked_remote_images,
                 attachments: m

@@ -49,6 +49,8 @@ export function MailboxPane({ selection, mailbox, title }: MailboxPaneProps) {
         <IconButton label={strings.mail.refresh} icon={<RefreshCw size={16} />} onClick={refresh} />
       </div>
       <div className="rl-main__scroll">
+        {mailbox.kind === "spam" ? <Banner tone="warning">{strings.mail.spamNotice}</Banner> : null}
+
         {state.status === "loading" ? <LoadingState title={strings.mail.loadingList} /> : null}
 
         {state.status === "failed" ? (

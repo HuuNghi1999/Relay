@@ -74,6 +74,11 @@ export const strings = {
     openLinkTitle: "Open this link?",
     openLink: "Open",
     linkFailed: "Could not open the link.",
+    spamNotice:
+      "Gmail marked these messages as spam. Images are not loaded and links cannot be opened here. Gmail deletes spam after 30 days.",
+    spamWarningTitle: "This message is in Spam",
+    spamWarningBody:
+      "Do not reply or share passwords or payment details. Images are not loaded and links cannot be opened. Each link's real address is shown next to it.",
   },
   settings: {
     title: "Settings",

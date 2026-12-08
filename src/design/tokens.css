@@ -10,6 +10,7 @@
   --rl-star: #d97706;
   --rl-success: #15803d;
   --rl-warning: #b45309;
+  --rl-warning-container: #fff4e5;
   --rl-primary: #004ac6;
   --rl-on-primary: #ffffff;
   --rl-primary-container: #2563eb;
@@ -62,6 +63,7 @@
 
   --rl-success: #2e8e52;
   --rl-warning: #bd6725;
+  --rl-warning-container: #241a12;
   --rl-primary: #b4c5ff;
   --rl-on-primary: #002a78;
   --rl-primary-container: #2563eb;

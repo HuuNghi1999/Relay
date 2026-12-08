@@ -221,6 +221,7 @@ describe("reading", () => {
           cc: [],
           dateMs: 1_700_000_000_000,
           unread: false,
+          spam: false,
           html: "<p>hello</p>",
           blockedRemoteImages: 2,
           attachments: [{ filename: "bill.pdf", mimeType: "application/pdf", size: 2048 }],
@@ -263,6 +264,49 @@ describe("reading", () => {
     await open();
     await userEvent.click(screen.getByRole("button", { name: "Back" }));
     expect(await screen.findByRole("button", { name: /Subject b/ })).toBeInTheDocument();
+  });
+});
+
+describe("spam", () => {
+  beforeEach(() => {
+    vi.mocked(mailIpc.mailThreadGet).mockResolvedValue({
+      accountId: 1,
+      id: "a",
+      subject: "Subject a",
+      messages: [
+        {
+          id: "m1",
+          from: { name: "Prize Team", email: "win@evil.test" },
+          to: [],
+          cc: [],
+          dateMs: 1_700_000_000_000,
+          unread: false,
+          spam: true,
+          html: "<p>claim</p>",
+          blockedRemoteImages: 3,
+          attachments: [],
+        },
+      ],
+    });
+  });
+
+  it("explains the Spam mailbox and shows no unread count for it", async () => {
+    renderApp();
+    await screen.findByRole("button", { name: /Subject a/ });
+    expect(screen.queryByText(/Gmail marked these messages as spam/)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Spam" }));
+    expect(await screen.findByText(/Gmail marked these messages as spam/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Spam" })).toHaveTextContent(/^Spam$/);
+  });
+
+  it("warns on a spam message and offers no way to load its images", async () => {
+    renderApp();
+    await userEvent.click(await screen.findByRole("button", { name: /Subject a/ }));
+    const message = await screen.findByRole("region", { name: "Message from Prize Team" });
+    expect(message).toHaveTextContent("This message is in Spam");
+    expect(screen.queryByRole("button", { name: "Load images" })).not.toBeInTheDocument();
+    const frame = within(message).getByTitle("Content of the message from Prize Team");
+    expect(frame.getAttribute("srcdoc")).toContain('img-src data:"');
   });
 });
 

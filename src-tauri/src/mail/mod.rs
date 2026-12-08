@@ -110,6 +110,8 @@ pub struct MessageView {
     pub cc: Vec<parse::Address>,
     pub date_ms: i64,
     pub unread: bool,
+    /// Gmail marked it as spam: shown without remote images or clickable links.
+    pub spam: bool,
     pub html: String,
     pub blocked_remote_images: u32,
     pub attachments: Vec<parse::Attachment>,
@@ -473,8 +475,11 @@ fn view(account_id: i64, thread: &Thread, show_images_for: &[String]) -> ThreadV
         .iter()
         .map(|m| {
             let content = parse::content(&m.payload);
+            let spam = has_label(m, "SPAM");
             let allow = show_images_for.contains(&m.id);
             let body = match (&content.html, &content.text) {
+                // Spam ignores any request for images.
+                (Some(html), _) if spam => sanitize::spam_html(html),
                 (Some(html), _) => sanitize::html(html, allow),
                 (None, Some(text)) => sanitize::plain_text(text),
                 (None, None) => sanitize::plain_text(&unescape(&m.snippet)),
@@ -491,6 +496,7 @@ fn view(account_id: i64, thread: &Thread, show_images_for: &[String]) -> ThreadV
                 cc: list("Cc"),
                 date_ms: date_ms(m),
                 unread: has_label(m, "UNREAD"),
+                spam,
                 html: body.html,
                 blocked_remote_images: body.blocked_remote_images,
                 attachments: content.attachments,

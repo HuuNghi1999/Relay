@@ -101,13 +101,14 @@ This file separates known requirements from unresolved implementation choices. T
 - **DECIDED:** refresh on launch, on mailbox/account change, and by button. No periodic fetching until M6.
 - M3 is delivered in two stages: M3a (read) and M3b (actions).
 
-## 14. Inbox categories and spam (decided, not built yet)
+## 14. Inbox categories and spam (spam safety built; categories not built)
 
 - **DECIDED:** Inbox has two layouts, "all in one list" and "by category" (Primary, Promotions, Social, Updates, Forums). The choice is available both in Settings and on the Inbox itself.
 - **DECIDED:** "by category" is the default.
 - **DECIDED:** individual category tabs can be hidden; mail from a hidden category is shown under Primary so nothing disappears.
 - **DECIDED:** future notifications (M6) cover Primary mail only by default, changeable in Settings.
-- **DECIDED:** Spam stays its own mailbox and never appears in Inbox. Spam messages get a warning banner, no "Load images", links that cannot be opened (address shown only), and no unread count next to Spam.
+- **DECIDED (built):** Spam stays its own mailbox and never appears in Inbox. Spam messages get a warning banner, no "Load images", links that cannot be opened (address shown only), and no unread count next to Spam.
+- To decide before M4: whether attachments of spam messages stay blocked once downloading exists.
 - To check with real accounts: that the Primary tab matches Gmail web, including when tabs are turned off in Gmail.
 - Later (with M3b actions): "Not spam", "Report spam", moving a message to another category.
 - **DECIDED (built):** read/unread must be clearly distinct in both themes: read rows use muted text, unread rows use full-strength bold text on a lighter row background (a change from the design's bold-and-dot only). Hover and keyboard focus are built; the selected-row style waits for row selection (M3b).

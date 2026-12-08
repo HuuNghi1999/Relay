@@ -26,6 +26,20 @@ Two independent layers:
    referrer. Links are intercepted and the real address is confirmed before opening; Rust only opens
    `http`, `https`, and `mailto`.
 
+### Spam
+
+A message with Gmail's `SPAM` label is treated more strictly, decided in Rust for each message:
+
+- remote images are never loaded, even if a request asks for them;
+- every link is replaced by its text followed by the real address. A final pass removes `a`, `area` and `map`,
+  so nothing can be clicked whatever the rewrite produced;
+- the address is shown in ASCII: look-alike domain names appear as punycode and hidden direction characters are
+  percent-encoded;
+- the reader shows a warning and no "Load images"; the Spam mailbox shows a notice and has no unread count.
+
+Not decided: whether spam attachments stay blocked once downloading exists (M4). The confirmation dialog for
+links in other mail still shows the address as written, without the punycode form.
+
 Checked in a real Chromium page using the app's CSP: scripts and `onerror` did not run, a form could not
 submit, and the app received the link click. Not yet checked inside the packaged WebView2 app.
 

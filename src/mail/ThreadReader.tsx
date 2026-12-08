@@ -19,6 +19,9 @@ interface ThreadReaderProps {
   onBack: () => void;
 }
 
+/** Spam links are already removed in Rust; this also ignores any click. */
+const ignoreLink = () => undefined;
+
 type State =
   | { status: "loading" }
   | { status: "failed"; message: string }
@@ -110,7 +113,14 @@ export function ThreadReader({ accountId, accountEmail, threadId, onBack }: Thre
                   </div>
                   <span className="rl-mono-sm rl-muted">{fullDate(m.dateMs)}</span>
                 </header>
-                {m.blockedRemoteImages > 0 ? (
+                {m.spam ? (
+                  <Banner tone="warning">
+                    <strong className="rl-title-md">{strings.mail.spamWarningTitle}</strong>
+                    <br />
+                    {strings.mail.spamWarningBody}
+                  </Banner>
+                ) : null}
+                {!m.spam && m.blockedRemoteImages > 0 ? (
                   <Banner
                     action={
                       <Button onClick={() => setImages((ids) => [...ids, m.id])}>
@@ -123,9 +133,9 @@ export function ThreadReader({ accountId, accountEmail, threadId, onBack }: Thre
                 ) : null}
                 <MessageFrame
                   html={m.html}
-                  allowRemoteImages={images.includes(m.id)}
+                  allowRemoteImages={!m.spam && images.includes(m.id)}
                   title={strings.mail.messageBody(sender)}
-                  onLink={setLink}
+                  onLink={m.spam ? ignoreLink : setLink}
                 />
                 {m.attachments.length > 0 ? (
                   <ul className="rl-attachments" aria-label={strings.mail.attachments}>
