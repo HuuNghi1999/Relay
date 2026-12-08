@@ -44,4 +44,17 @@ export const mailCategoryCounts = (accountId: number | null, hidden: InboxCatego
 export const mailThreadAct = (accountId: number, threadId: string, action: ThreadAction) =>
   call<null>("mail_thread_act", { accountId, threadId, action });
 
+export const mailThreadLabels = (
+  accountId: number,
+  threadId: string,
+  add: string[],
+  remove: string[],
+) => call<null>("mail_thread_labels", { accountId, threadId, add, remove });
+
+export const mailThreadSetCategory = (
+  accountId: number,
+  threadId: string,
+  category: InboxCategory,
+) => call<null>("mail_thread_set_category", { accountId, threadId, category });
+
 export const mailOpenLink = (url: string) => call<null>("mail_open_link", { url });

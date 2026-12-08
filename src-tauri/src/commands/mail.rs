@@ -62,6 +62,7 @@ pub struct MailThreadSummary {
     pub unread: bool,
     pub starred: bool,
     pub message_count: u32,
+    pub labels: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, TS)]
@@ -134,6 +135,7 @@ pub struct MailThread {
     pub in_inbox: bool,
     pub spam: bool,
     pub trashed: bool,
+    pub labels: Vec<String>,
 }
 
 #[derive(Debug, Serialize, TS)]
@@ -244,6 +246,7 @@ pub async fn mail_threads_list(
                 unread: t.unread,
                 starred: t.starred,
                 message_count: t.message_count,
+                labels: t.labels,
             })
             .collect(),
         next: page
@@ -291,6 +294,7 @@ pub async fn mail_thread_get(
         in_inbox: view.in_inbox,
         spam: view.spam,
         trashed: view.trashed,
+        labels: view.labels,
         messages: view
             .messages
             .into_iter()
@@ -329,6 +333,34 @@ pub async fn mail_thread_act(
 ) -> Result<(), AppError> {
     valid_id(&thread_id)?;
     service.act(account_id, &thread_id, action).await
+}
+
+/// Adds and removes user labels on one conversation of one account.
+#[tauri::command]
+pub async fn mail_thread_labels(
+    service: Service<'_>,
+    account_id: i64,
+    thread_id: String,
+    add: Vec<String>,
+    remove: Vec<String>,
+) -> Result<(), AppError> {
+    valid_id(&thread_id)?;
+    add.iter().chain(&remove).try_for_each(|id| valid_id(id))?;
+    service
+        .change_labels(account_id, &thread_id, &add, &remove)
+        .await
+}
+
+/// Moves one conversation to an Inbox tab.
+#[tauri::command]
+pub async fn mail_thread_set_category(
+    service: Service<'_>,
+    account_id: i64,
+    thread_id: String,
+    category: InboxCategory,
+) -> Result<(), AppError> {
+    valid_id(&thread_id)?;
+    service.set_category(account_id, &thread_id, category).await
 }
 
 #[tauri::command]

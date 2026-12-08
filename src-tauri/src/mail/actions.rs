@@ -5,6 +5,7 @@ use serde::Deserialize;
 use ts_rs::TS;
 
 use crate::gmail::model::{Message, Thread};
+use crate::settings::InboxCategory;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
@@ -38,6 +39,35 @@ impl ThreadAction {
             Self::Trash | Self::Untrash => return None,
         })
     }
+}
+
+/// Gmail's label for each Inbox tab.
+pub fn category_label(category: InboxCategory) -> &'static str {
+    match category {
+        InboxCategory::Primary => "CATEGORY_PERSONAL",
+        InboxCategory::Promotions => "CATEGORY_PROMOTIONS",
+        InboxCategory::Social => "CATEGORY_SOCIAL",
+        InboxCategory::Updates => "CATEGORY_UPDATES",
+        InboxCategory::Forums => "CATEGORY_FORUMS",
+    }
+}
+
+/// Labels to add and remove so a conversation is in exactly one category.
+pub fn category_change(to: InboxCategory) -> (Vec<&'static str>, Vec<&'static str>) {
+    let others = std::iter::once(InboxCategory::Primary)
+        .chain(InboxCategory::OPTIONAL)
+        .filter(|c| *c != to)
+        .map(category_label)
+        .collect();
+    (vec![category_label(to)], others)
+}
+
+/// Labels Gmail manages. They change only through the actions above.
+pub fn is_system_label(id: &str) -> bool {
+    matches!(
+        id,
+        "INBOX" | "SPAM" | "TRASH" | "UNREAD" | "STARRED" | "IMPORTANT" | "SENT" | "DRAFT" | "CHAT"
+    ) || id.starts_with("CATEGORY_")
 }
 
 /// Mirrors a label change onto a cached message.

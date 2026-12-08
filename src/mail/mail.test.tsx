@@ -14,6 +14,8 @@ vi.mock("../ipc/mail", () => ({
   mailThreadsList: vi.fn(),
   mailThreadGet: vi.fn(),
   mailThreadAct: vi.fn(() => Promise.resolve(null)),
+  mailThreadLabels: vi.fn(() => Promise.resolve(null)),
+  mailThreadSetCategory: vi.fn(() => Promise.resolve(null)),
   mailInfo: vi.fn(),
   mailCategoryCounts: vi.fn(),
   mailOpenLink: vi.fn(() => Promise.resolve(null)),
@@ -77,10 +79,18 @@ const row = (accountId: number, id: string, patch: Partial<MailThreadSummary> = 
   unread: false,
   starred: false,
   messageCount: 1,
+  labels: ["INBOX"],
   ...patch,
 });
 
-const FLAGS = { unread: false, starred: false, inInbox: true, spam: false, trashed: false };
+const FLAGS = {
+  unread: false,
+  starred: false,
+  inInbox: true,
+  spam: false,
+  trashed: false,
+  labels: ["INBOX"],
+};
 
 const page = (patch: Partial<MailPage> = {}): MailPage => ({
   threads: [],
@@ -147,8 +157,8 @@ describe("thread list", () => {
     renderApp();
     const unread = await screen.findByRole("button", { name: /Subject a/ });
     const read = screen.getByRole("button", { name: /Subject b/ });
-    expect(unread).toHaveClass("rl-thread--unread");
-    expect(read).not.toHaveClass("rl-thread--unread");
+    expect(unread.closest("li")).toHaveClass("rl-thread--unread");
+    expect(read.closest("li")).not.toHaveClass("rl-thread--unread");
     expect(read).not.toHaveTextContent("Unread");
     expect(unread.querySelector(".rl-account-dot")).toHaveClass("rl-account-dot--1");
     expect(read.querySelector(".rl-account-dot")).toHaveClass("rl-account-dot--2");
@@ -666,5 +676,128 @@ describe("blocked images", () => {
     const [spacer, loaded] = [...doc.querySelectorAll("img")];
     expect(spacer?.style.visibility).toBe("hidden");
     expect(loaded?.getAttribute("alt")).toBe("kept");
+  });
+});
+
+describe("selection, stars, labels and keys", () => {
+  const find = (name: RegExp) => screen.findByRole("button", { name });
+  const rowOf = (el: HTMLElement) => el.closest("li") as HTMLElement;
+  const bar = () => screen.getByRole("toolbar", { name: "Selected conversations" });
+
+  async function start() {
+    renderApp();
+    await find(/Subject a/);
+  }
+
+  const select = async (subject: RegExp) =>
+    userEvent.click(within(rowOf(await find(subject))).getByRole("checkbox"));
+
+  it("stars from the list in the owning account without opening or marking read", async () => {
+    await start();
+    const row = rowOf(await find(/Subject a/));
+    await userEvent.click(within(row).getByRole("button", { name: "Star" }));
+
+    expect(mailIpc.mailThreadAct).toHaveBeenCalledTimes(1);
+    expect(mailIpc.mailThreadAct).toHaveBeenCalledWith(1, "a", "star");
+    expect(await within(row).findByRole("button", { name: "Remove star" })).toBeInTheDocument();
+    expect(mailIpc.mailThreadGet).not.toHaveBeenCalled();
+    expect(row).toHaveClass("rl-thread--unread");
+  });
+
+  it("keeps the star as it was when Gmail refuses", async () => {
+    vi.mocked(mailIpc.mailThreadAct).mockRejectedValueOnce(
+      new IpcError("network_unavailable", "No network."),
+    );
+    await start();
+    const row = rowOf(await find(/Subject a/));
+    await userEvent.click(within(row).getByRole("button", { name: "Star" }));
+
+    expect(await screen.findByText("No network.")).toBeInTheDocument();
+    expect(within(row).getByRole("button", { name: "Star" })).toBeInTheDocument();
+  });
+
+  it("archives every selected conversation in its own account and undoes them all", async () => {
+    await start();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Select all loaded" }));
+    expect(bar()).toHaveTextContent("2 selected");
+    await userEvent.click(within(bar()).getByRole("button", { name: "Archive" }));
+
+    expect(await screen.findByText("2 conversations archived.")).toBeInTheDocument();
+    expect(mailIpc.mailThreadAct).toHaveBeenCalledWith(1, "a", "archive");
+    expect(mailIpc.mailThreadAct).toHaveBeenCalledWith(2, "b", "archive");
+    expect(screen.queryByRole("button", { name: /Subject a/ })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(await find(/Subject b/)).toBeInTheDocument();
+    expect(mailIpc.mailThreadAct).toHaveBeenCalledWith(2, "b", "move_to_inbox");
+  });
+
+  it("says how many failed and leaves those selected", async () => {
+    vi.mocked(mailIpc.mailThreadAct).mockImplementation((accountId) =>
+      accountId === 2
+        ? Promise.reject(new IpcError("network_unavailable", "No network."))
+        : Promise.resolve(null),
+    );
+    await start();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Select all loaded" }));
+    await userEvent.click(within(bar()).getByRole("button", { name: "Move to Trash" }));
+
+    expect(await screen.findByText("1 of 2 could not be changed. No network.")).toBeInTheDocument();
+    expect(bar()).toHaveTextContent("1 selected");
+    expect(screen.getByRole("button", { name: /Subject b/ })).toBeInTheDocument();
+    vi.mocked(mailIpc.mailThreadAct).mockImplementation(() => Promise.resolve(null));
+  });
+
+  it("offers labels only for one account, and applies them there", async () => {
+    vi.mocked(mailIpc.mailInfo).mockResolvedValue({
+      inboxUnread: 0,
+      labels: [{ accountId: 1, id: "Label_1", name: "Work" }],
+      failures: [],
+    });
+    await start();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Select all loaded" }));
+    await userEvent.click(within(bar()).getByRole("button", { name: "Labels" }));
+    expect(screen.getByText(/from one account/)).toBeInTheDocument();
+
+    await select(/Subject b/); // leaves only account 1, and closes the menu
+    await userEvent.click(within(bar()).getByRole("button", { name: "Labels" }));
+    await userEvent.click(await screen.findByRole("checkbox", { name: "Work" }));
+    expect(mailIpc.mailThreadLabels).toHaveBeenCalledWith(1, "a", ["Label_1"], []);
+    await waitFor(() => expect(screen.getByRole("checkbox", { name: "Work" })).toBeChecked());
+  });
+
+  it("moves a conversation to another tab, out of the one shown", async () => {
+    renderApp(TABS);
+    await select(/Subject a/);
+    await userEvent.click(within(bar()).getByRole("button", { name: "Move to tab" }));
+    expect(screen.getByRole("button", { name: "Primary" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Updates" }));
+
+    expect(mailIpc.mailThreadSetCategory).toHaveBeenCalledWith(1, "a", "updates");
+    expect(await screen.findByText("Moved to Updates.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Subject a/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(await find(/Subject a/)).toBeInTheDocument();
+    expect(mailIpc.mailThreadSetCategory).toHaveBeenLastCalledWith(1, "a", "primary");
+  });
+
+  it("moves with J and K, selects with X, stars with S and clears with Escape", async () => {
+    await start();
+    const first = await find(/Subject a/);
+    const second = screen.getByRole("button", { name: /Subject b/ });
+    await userEvent.keyboard("j");
+    expect(first).toHaveFocus();
+    await userEvent.keyboard("j");
+    expect(second).toHaveFocus();
+    await userEvent.keyboard("jk");
+    expect(first).toHaveFocus();
+    await userEvent.keyboard("x");
+    expect(bar()).toHaveTextContent("1 selected");
+    await userEvent.keyboard("s");
+    expect(mailIpc.mailThreadAct).toHaveBeenCalledWith(1, "a", "star");
+    await userEvent.keyboard("{Escape}");
+    expect(
+      screen.queryByRole("toolbar", { name: "Selected conversations" }),
+    ).not.toBeInTheDocument();
   });
 });

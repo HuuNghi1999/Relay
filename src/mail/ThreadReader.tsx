@@ -15,13 +15,15 @@ import type { ReactNode } from "react";
 import { AccountDot } from "../accounts/AccountDot";
 import { strings } from "../i18n/strings";
 import { IpcError } from "../ipc/client";
-import { mailOpenLink, mailThreadAct, mailThreadGet } from "../ipc/mail";
+import { mailOpenLink, mailThreadGet } from "../ipc/mail";
 import type { MailThread, ThreadAction } from "../ipc/mail";
 import { Banner } from "../ui/Banner";
 import { Button } from "../ui/Button";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { ErrorState, LoadingState } from "../ui/StateView";
-import { closesReader } from "./actions";
+import { closesReader, doing, labelsAfter, perform } from "./actions";
+import type { Change, Target } from "./actions";
+import { ChangeMenus } from "./ChangeMenus";
 import { fileSize, fullDate } from "./format";
 import { MessageFrame } from "./MessageFrame";
 
@@ -31,8 +33,16 @@ interface ThreadReaderProps {
   threadId: string;
   onBack: () => void;
   /** Called after Gmail accepted a change, with the conversation as it was. */
-  onActed: (action: ThreadAction, before: MailThread) => void;
+  onActed: (change: Change, before: Target) => void;
 }
+
+const asTarget = (t: MailThread): Target => ({
+  accountId: t.accountId,
+  id: t.id,
+  unread: t.unread,
+  starred: t.starred,
+  labels: t.labels,
+});
 
 /** Spam links are already removed in Rust; this also ignores any click. */
 const ignoreLink = () => undefined;
@@ -72,8 +82,8 @@ export function ThreadReader({
         if (!thread.unread || markedRead.current) return;
         // Opening an unread conversation marks it read (OPEN_QUESTIONS.md §13).
         markedRead.current = true;
-        mailThreadAct(accountId, threadId, "mark_read")
-          .then(() => acted.current("mark_read", thread))
+        perform(thread, doing("mark_read"))
+          .then(() => acted.current(doing("mark_read"), asTarget(thread)))
           .catch((e: unknown) => {
             setActionError(e instanceof IpcError ? e.message : strings.mail.actionFailed);
           });
@@ -88,15 +98,17 @@ export function ThreadReader({
     };
   }, [accountId, threadId, images, attempt]);
 
-  async function act(action: ThreadAction, before: MailThread) {
+  async function act(change: Change, before: MailThread) {
     setBusy(true);
     setActionError(null);
     try {
-      await mailThreadAct(accountId, threadId, action);
-      if (!closesReader(action)) {
-        setState({ status: "ready", thread: { ...before, starred: action === "star" } });
+      await perform(before, change);
+      if (!closesReader(change)) {
+        const labels = labelsAfter(before.labels, change);
+        const starred = labels.includes("STARRED");
+        setState({ status: "ready", thread: { ...before, labels, starred } });
       }
-      onActed(action, before);
+      onActed(change, asTarget(before));
     } catch (e) {
       setActionError(e instanceof IpcError ? e.message : strings.mail.actionFailed);
     } finally {
@@ -106,7 +118,12 @@ export function ThreadReader({
 
   function toolbar(thread: MailThread) {
     const button = (action: ThreadAction, label: string, icon: ReactNode) => (
-      <Button variant="ghost" icon={icon} disabled={busy} onClick={() => void act(action, thread)}>
+      <Button
+        variant="ghost"
+        icon={icon}
+        disabled={busy}
+        onClick={() => void act(doing(action), thread)}
+      >
         {label}
       </Button>
     );
@@ -128,6 +145,11 @@ export function ThreadReader({
         {thread.trashed
           ? button("untrash", strings.mail.untrash, <Undo2 size={16} />)
           : button("trash", strings.mail.trash, <Trash2 size={16} />)}
+        <ChangeMenus
+          targets={[asTarget(thread)]}
+          disabled={busy}
+          onChange={(change) => void act(change, thread)}
+        />
       </div>
     );
   }

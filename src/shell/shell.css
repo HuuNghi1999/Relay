@@ -473,17 +473,55 @@
   list-style: none;
 }
 .rl-thread {
-  display: grid;
-  grid-template-columns: 44px minmax(120px, 200px) 1fr auto;
+  display: flex;
   align-items: center;
-  gap: var(--rl-gutter-sm);
-  width: 100%;
-  min-height: 42px;
-  padding: var(--rl-gutter-2xs) var(--rl-gutter-md);
-  border: 0;
+  gap: var(--rl-gutter-xs);
+  padding-left: var(--rl-gutter-md);
   border-bottom: 1px solid var(--rl-outline-variant);
   background: var(--rl-row-read-bg);
   color: var(--rl-row-read-text);
+}
+.rl-thread__select,
+.rl-select-all input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--rl-primary-container);
+  cursor: pointer;
+}
+.rl-select-all {
+  display: flex;
+  align-items: center;
+  gap: var(--rl-gutter-xs);
+  padding: var(--rl-gutter-2xs) var(--rl-gutter-md);
+  border-bottom: 1px solid var(--rl-outline-variant);
+}
+.rl-thread__star {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--rl-radius);
+  background: transparent;
+  cursor: pointer;
+}
+.rl-thread__star:disabled {
+  cursor: default;
+}
+.rl-thread__open {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 8px minmax(120px, 200px) 1fr auto;
+  align-items: center;
+  gap: var(--rl-gutter-sm);
+  min-width: 0;
+  min-height: 42px;
+  padding: var(--rl-gutter-2xs) var(--rl-gutter-md) var(--rl-gutter-2xs) var(--rl-gutter-2xs);
+  border: 0;
+  background: transparent;
+  color: inherit;
   text-align: left;
   cursor: pointer;
 }
@@ -498,9 +536,70 @@
 .rl-thread--unread:hover {
   background: var(--rl-row-unread-hover-bg);
 }
-.rl-thread:focus-visible {
+.rl-thread--selected,
+.rl-thread--selected:hover {
+  background: var(--rl-surface-container-highest);
+  box-shadow: inset 3px 0 0 var(--rl-primary);
+}
+.rl-thread__open:focus-visible,
+.rl-thread__star:focus-visible,
+.rl-thread__select:focus-visible {
   outline: 2px solid var(--rl-primary);
   outline-offset: -2px;
+}
+.rl-selection {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: var(--rl-gutter-2xs) var(--rl-gutter-md);
+  border-bottom: 1px solid var(--rl-outline-variant);
+  background: var(--rl-surface-container-low);
+}
+.rl-menu {
+  position: relative;
+}
+.rl-menu__panel {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  min-width: 200px;
+  max-height: 280px;
+  overflow-y: auto;
+  padding: var(--rl-gutter-2xs);
+  border: 1px solid var(--rl-outline-variant);
+  border-radius: var(--rl-radius-md);
+  background: var(--rl-surface-container-lowest);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 18%);
+}
+.rl-menu__item {
+  display: flex;
+  align-items: center;
+  gap: var(--rl-gutter-xs);
+  min-height: 30px;
+  padding: 0 var(--rl-gutter-xs);
+  border: 0;
+  border-radius: var(--rl-radius);
+  background: transparent;
+  color: var(--rl-on-surface);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.rl-menu__item:hover:not(:disabled) {
+  background: var(--rl-surface-container-high);
+}
+.rl-menu__item:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.rl-menu__note {
+  margin: 0;
+  padding: var(--rl-gutter-xs);
+  color: var(--rl-on-surface);
 }
 /* Secondary text follows the row, so read rows stay uniformly quieter. */
 .rl-thread .rl-muted {
@@ -596,9 +695,12 @@
 /* Narrower windows give the subject more room. */
 @media (max-width: 1099px) {
   .rl-thread {
-    grid-template-columns: 44px 120px 1fr auto;
+    padding-left: var(--rl-gutter-sm);
+  }
+  .rl-thread__open {
+    grid-template-columns: 8px 120px 1fr auto;
     gap: var(--rl-gutter-xs);
-    padding-inline: var(--rl-gutter-sm);
+    padding-right: var(--rl-gutter-sm);
   }
   .rl-chip--account {
     max-width: 96px;

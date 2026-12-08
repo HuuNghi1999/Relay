@@ -9,6 +9,7 @@ import { EmptyState, ErrorState, LoadingState } from "../ui/StateView";
 import { applyEdits } from "./actions";
 import type { RowEdits } from "./actions";
 import { ThreadList } from "./ThreadList";
+import type { RowControls } from "./ThreadList";
 import { useThreads } from "./useThreads";
 
 /** After this long, say why a list may still be loading. */
@@ -36,6 +37,7 @@ interface ThreadsPanelProps {
   /** Changes made since the list was loaded. */
   edits: RowEdits;
   onOpen: (thread: MailThreadSummary) => void;
+  controls: RowControls;
   id?: string;
   labelledBy?: string;
 }
@@ -46,6 +48,7 @@ export function ThreadsPanel({
   active,
   edits,
   onOpen,
+  controls,
   id,
   labelledBy,
 }: ThreadsPanelProps) {
@@ -64,7 +67,7 @@ export function ThreadsPanel({
   }, [active]);
 
   const emailOf = (of: number) => accounts.find((a) => a.id === of)?.email ?? "";
-  const rows = state.status === "ready" ? applyEdits(state.page.threads, edits) : [];
+  const rows = state.status === "ready" ? applyEdits(state.page.threads, edits, mailbox) : [];
 
   return (
     <div
@@ -141,6 +144,7 @@ export function ThreadsPanel({
               accounts={accounts}
               showAccount={accountId === null}
               onOpen={onOpen}
+              {...controls}
             />
           )}
           {state.moreError ? <Banner tone="error">{state.moreError}</Banner> : null}

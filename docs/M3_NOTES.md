@@ -1,6 +1,6 @@
 # M3 notes — reading mail
 
-Delivered in two stages: **M3a (read)** and **M3b (actions)**. The first part of M3b is built; see below.
+Delivered in two stages: **M3a (read)** and **M3b (actions)**. Both parts of M3b are built; see below.
 
 ## What M3a does
 
@@ -29,9 +29,9 @@ Delivered in two stages: **M3a (read)** and **M3b (actions)**. The first part of
 - A visited tab keeps its list and scroll position until Refresh, or until you leave the mailbox.
 - **To check with real accounts:** that each tab matches Gmail web, including when tabs are turned off in Gmail.
   A conversation whose messages fall in different categories may appear on more than one tab.
-- Not built: notification settings per category (M6), moving a message to another category (M3b).
+- Not built: notification settings per category (M6).
 
-## Actions (M3b, first part)
+## Actions (M3b)
 
 - In the reader: star and remove star, mark unread, archive or move to Inbox, report spam or "Not spam", move to
   Trash or restore. Opening an unread conversation marks it read.
@@ -39,8 +39,17 @@ Delivered in two stages: **M3a (read)** and **M3b (actions)**. The first part of
 - Moving a conversation offers Undo until you refresh, leave the mailbox, or move another one.
 - A new star goes on the newest message, as in Gmail; removing it clears every star in the conversation.
 - Nothing is deleted permanently. Actions are not queued while offline.
-- **Not built:** selecting several rows, keyboard shortcuts, labels, moving between categories.
-- **To check with real mail:** each action against Gmail web, including Undo of Trash and of spam.
+- In the list: a star button on every row, a checkbox per row and "Select all loaded". The selection bar offers only
+  what applies. Conversations are changed one at a time, each in its own account; those that fail stay selected and
+  are counted. Opening a conversation, changing tab or layout, and Refresh clear the selection.
+- Keys in the list: J / K next and previous, Enter opens, X selects, S stars, Escape clears the selection. They are
+  not listed anywhere in the app yet, and there are none in the reader.
+- Labels: the user's existing labels can be added and removed, from the selection bar or the reader. Label ids belong
+  to an account, so the selection must be from one account. Rust refuses system labels.
+- Move to tab: for Inbox conversations, with Undo. It sets one `CATEGORY_*` label and removes the others.
+- **Not built:** creating, renaming or deleting labels; showing labels on rows; "select all" beyond what is loaded.
+- **To check with real mail:** each action against Gmail web, including Undo of Trash and of spam, starring a long
+  conversation from the list, and that moving between tabs matches Gmail.
 
 ## Safety of message content
 
@@ -113,9 +122,9 @@ Plain `http` images are never loaded.
 
 ## Acceptance (ROADMAP.md M3)
 
-| Criterion                              | Status                                                                             |
-| -------------------------------------- | ---------------------------------------------------------------------------------- |
-| Every cached item is scoped to account | Automated tests (cache keyed by account, purged on removal).                       |
-| All Inboxes identifies the source      | Automated tests. Awaiting a check with real mail.                                  |
-| Core actions update Gmail and local    | Automated tests for reader actions. Awaiting real mail; bulk and labels not built. |
-| Errors and loading states are visible  | Automated tests. Awaiting a check with real mail.                                  |
+| Criterion                              | Status                                                                       |
+| -------------------------------------- | ---------------------------------------------------------------------------- |
+| Every cached item is scoped to account | Automated tests (cache keyed by account, purged on removal).                 |
+| All Inboxes identifies the source      | Automated tests. Awaiting a check with real mail.                            |
+| Core actions update Gmail and local    | Automated tests, including bulk and labels. Awaiting a check with real mail. |
+| Errors and loading states are visible  | Automated tests. Awaiting a check with real mail.                            |

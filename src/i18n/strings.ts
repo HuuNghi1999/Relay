@@ -92,13 +92,32 @@ export const strings = {
     undo: "Undo",
     undoFailed: "Could not undo. Check the conversation in Gmail.",
     done: {
-      archive: "Conversation archived.",
-      moveToInbox: "Moved to the Inbox.",
-      reportSpam: "Reported as spam.",
-      notSpam: "Marked as not spam.",
-      trash: "Moved to Trash.",
-      untrash: "Restored from Trash.",
+      archive: (n: number) => (n === 1 ? "Conversation archived." : `${n} conversations archived.`),
+      moveToInbox: (n: number) =>
+        n === 1 ? "Moved to the Inbox." : `${n} conversations moved to the Inbox.`,
+      reportSpam: (n: number) =>
+        n === 1 ? "Reported as spam." : `${n} conversations reported as spam.`,
+      notSpam: (n: number) =>
+        n === 1 ? "Marked as not spam." : `${n} conversations marked as not spam.`,
+      trash: (n: number) => (n === 1 ? "Moved to Trash." : `${n} conversations moved to Trash.`),
+      untrash: (n: number) =>
+        n === 1 ? "Restored from Trash." : `${n} conversations restored from Trash.`,
     },
+    movedToTab: (n: number, tab: string) =>
+      n === 1 ? `Moved to ${tab}.` : `${n} conversations moved to ${tab}.`,
+    markRead: "Mark read",
+    select: "Select conversation",
+    selectAll: "Select all loaded",
+    selected: (n: number) => `${n} selected`,
+    selectionToolbar: "Selected conversations",
+    clearSelection: "Clear selection",
+    someFailed: (failed: number, total: number, reason: string) =>
+      `${failed} of ${total} could not be changed. ${reason}`,
+    labels: "Labels",
+    moveToTab: "Move to tab",
+    labelsOneAccount: "Select conversations from one account to change labels.",
+    labelsFailed: "Could not load labels.",
+    noLabels: "This account has no labels. Create them in Gmail.",
     openLinkTitle: "Open this link?",
     openLink: "Open",
     linkFailed: "Could not open the link.",

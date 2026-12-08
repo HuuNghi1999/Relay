@@ -411,3 +411,64 @@ async fn the_images_setting_never_applies_to_spam() {
     assert!(!spam.messages[0].images_allowed);
     assert_eq!(spam.messages[0].blocked_remote_images, 1);
 }
+
+#[tokio::test]
+async fn starring_from_the_list_looks_up_the_newest_message_first() {
+    let f = fixture(false).await;
+    f.mail.act(f.a, "a1", ThreadAction::Star).await.unwrap();
+    let requests = f.server.requests();
+    assert!(
+        requests
+            .iter()
+            .any(|r| r.starts_with("GET /gmail/threads/a1?")),
+        "{requests:?}"
+    );
+    assert!(
+        requests
+            .last()
+            .unwrap()
+            .starts_with("POST /gmail/messages/m-a1/modify ")
+    );
+}
+
+#[tokio::test]
+async fn moving_to_a_tab_leaves_the_conversation_in_that_category_only() {
+    let f = fixture(false).await;
+    f.mail.thread(f.a, "a1", &[], false, false).await.unwrap();
+    f.mail
+        .set_category(f.a, "a1", InboxCategory::Updates)
+        .await
+        .unwrap();
+    let sent = f.server.requests().last().unwrap().clone();
+    assert!(sent.starts_with("POST /gmail/threads/a1/modify "), "{sent}");
+    assert!(
+        sent.contains(r#""addLabelIds":["CATEGORY_UPDATES"]"#),
+        "{sent}"
+    );
+    assert!(sent.contains("CATEGORY_PERSONAL"), "{sent}");
+
+    let view = f.mail.thread(f.a, "a1", &[], false, false).await.unwrap();
+    assert!(view.labels.contains(&"CATEGORY_UPDATES".to_string()));
+}
+
+#[tokio::test]
+async fn user_labels_can_be_changed_but_system_labels_cannot() {
+    let f = fixture(false).await;
+    f.mail.thread(f.a, "a1", &[], false, false).await.unwrap();
+    f.mail
+        .change_labels(f.a, "a1", &["L1".to_string()], &[])
+        .await
+        .unwrap();
+    let view = f.mail.thread(f.a, "a1", &[], false, false).await.unwrap();
+    assert!(view.labels.contains(&"L1".to_string()));
+
+    let calls = f.server.requests().len();
+    for system in ["INBOX", "TRASH", "SPAM", "CATEGORY_SOCIAL"] {
+        let refused = f
+            .mail
+            .change_labels(f.a, "a1", &[], &[system.to_string()])
+            .await;
+        assert!(refused.is_err(), "{system}");
+    }
+    assert_eq!(f.server.requests().len(), calls, "nothing was sent");
+}

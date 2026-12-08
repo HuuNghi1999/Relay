@@ -117,6 +117,8 @@ pub struct ThreadSummary {
     pub unread: bool,
     pub starred: bool,
     pub message_count: u32,
+    /// Label ids carried by any message.
+    pub labels: Vec<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -160,6 +162,7 @@ pub struct ThreadView {
     pub in_inbox: bool,
     pub spam: bool,
     pub trashed: bool,
+    pub labels: Vec<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -414,44 +417,136 @@ impl MailService {
         thread_id: &str,
         action: ThreadAction,
     ) -> Result<(), AppError> {
-        let (active, _) = self.targets(Scope::Account(account_id)).await?;
-        if active.is_empty() {
-            return Err(AppError::AuthRequired);
-        }
-        let key = (account_id, thread_id.to_owned());
+        self.require_active(account_id).await?;
         // As in Gmail, a new star goes on the newest message only. Removing
         // stars clears them all.
-        let newest = (action == ThreadAction::Star)
-            .then(|| self.cached(&key))
-            .flatten()
-            .and_then(|t| t.messages.last().map(|m| m.id.clone()));
-        self.pacer
-            .spend(account_id, cost::CHANGE, Priority::Now)
-            .await;
+        let newest = if action == ThreadAction::Star {
+            Some(self.newest_message(account_id, thread_id).await?)
+        } else {
+            None
+        };
         match action.labels() {
             Some((add, remove)) => {
-                let (target, id) = match &newest {
-                    Some(message) => (Target::Message, message.as_str()),
-                    None => (Target::Thread, thread_id),
-                };
-                self.with_token(account_id, |token| {
-                    let (gmail, id) = (self.gmail.clone(), id.to_owned());
-                    async move { gmail.modify_labels(&token, target, &id, add, remove).await }
-                })
-                .await?;
-                if let Some((_, thread)) = self.lock_cache().iter_mut().find(|(k, _)| *k == key) {
-                    actions::apply(thread, newest.as_deref(), add, remove);
-                }
+                self.modify(account_id, thread_id, newest.as_deref(), add, remove)
+                    .await
             }
             None => {
                 let trashed = action == ThreadAction::Trash;
+                self.pacer
+                    .spend(account_id, cost::CHANGE, Priority::Now)
+                    .await;
                 self.with_token(account_id, |token| {
                     let (gmail, id) = (self.gmail.clone(), thread_id.to_owned());
                     async move { gmail.set_trashed(&token, &id, trashed).await }
                 })
                 .await?;
+                let key = (account_id, thread_id.to_owned());
                 self.lock_cache().retain(|(k, _)| *k != key);
+                self.lock_summaries().remove(&key);
+                Ok(())
             }
+        }
+    }
+
+    /// Adds and removes the user's own labels on one conversation.
+    pub async fn change_labels(
+        &self,
+        account_id: i64,
+        thread_id: &str,
+        add: &[String],
+        remove: &[String],
+    ) -> Result<(), AppError> {
+        if add
+            .iter()
+            .chain(remove)
+            .any(|l| actions::is_system_label(l))
+        {
+            return Err(AppError::InvalidInput("This label cannot be changed here."));
+        }
+        self.require_active(account_id).await?;
+        let add: Vec<&str> = add.iter().map(String::as_str).collect();
+        let remove: Vec<&str> = remove.iter().map(String::as_str).collect();
+        self.modify(account_id, thread_id, None, &add, &remove)
+            .await
+    }
+
+    /// Moves a conversation to another Inbox tab.
+    pub async fn set_category(
+        &self,
+        account_id: i64,
+        thread_id: &str,
+        category: InboxCategory,
+    ) -> Result<(), AppError> {
+        self.require_active(account_id).await?;
+        let (add, remove) = actions::category_change(category);
+        self.modify(account_id, thread_id, None, &add, &remove)
+            .await
+    }
+
+    async fn require_active(&self, account_id: i64) -> Result<(), AppError> {
+        let (active, _) = self.targets(Scope::Account(account_id)).await?;
+        if active.is_empty() {
+            return Err(AppError::AuthRequired);
+        }
+        Ok(())
+    }
+
+    /// The id of the latest message, from memory if the conversation was opened.
+    async fn newest_message(&self, account_id: i64, thread_id: &str) -> Result<String, AppError> {
+        let key = (account_id, thread_id.to_owned());
+        let thread = match self.cached(&key) {
+            Some(thread) => thread,
+            None => {
+                self.pacer
+                    .spend(account_id, cost::THREAD_ROW, Priority::Now)
+                    .await;
+                self.with_token(account_id, |token| {
+                    let (gmail, id) = (self.gmail.clone(), thread_id.to_owned());
+                    async move { gmail.thread(&token, &id, ThreadFormat::Metadata).await }
+                })
+                .await?
+            }
+        };
+        thread
+            .messages
+            .last()
+            .map(|m| m.id.clone())
+            .ok_or(AppError::InvalidInput("This conversation has no messages."))
+    }
+
+    /// Changes labels of a conversation, or of one of its messages, then
+    /// mirrors the change in what is cached.
+    async fn modify(
+        &self,
+        account_id: i64,
+        thread_id: &str,
+        message: Option<&str>,
+        add: &[&str],
+        remove: &[&str],
+    ) -> Result<(), AppError> {
+        let (target, id) = match message {
+            Some(message) => (Target::Message, message),
+            None => (Target::Thread, thread_id),
+        };
+        self.pacer
+            .spend(account_id, cost::CHANGE, Priority::Now)
+            .await;
+        self.with_token(account_id, |token| {
+            let (gmail, id) = (self.gmail.clone(), id.to_owned());
+            let owned = |list: &[&str]| list.iter().map(|l| (*l).to_owned()).collect::<Vec<_>>();
+            let (add, remove) = (owned(add), owned(remove));
+            async move {
+                let add: Vec<&str> = add.iter().map(String::as_str).collect();
+                let remove: Vec<&str> = remove.iter().map(String::as_str).collect();
+                gmail
+                    .modify_labels(&token, target, &id, &add, &remove)
+                    .await
+            }
+        })
+        .await?;
+        let key = (account_id, thread_id.to_owned());
+        if let Some((_, thread)) = self.lock_cache().iter_mut().find(|(k, _)| *k == key) {
+            actions::apply(thread, message, add, remove);
         }
         self.lock_summaries().remove(&key);
         Ok(())
@@ -668,6 +763,18 @@ fn unescape(text: &str) -> String {
         .replace("&amp;", "&")
 }
 
+/// Every label id on any message, each once.
+fn labels_of(thread: &Thread) -> Vec<String> {
+    let mut labels: Vec<String> = thread
+        .messages
+        .iter()
+        .flat_map(|m| m.label_ids.iter().cloned())
+        .collect();
+    labels.sort();
+    labels.dedup();
+    labels
+}
+
 /// `None` for a thread without messages.
 fn summarize(account_id: i64, thread: &Thread, snippet: &str) -> Option<ThreadSummary> {
     let last = thread.messages.last()?;
@@ -698,6 +805,7 @@ fn summarize(account_id: i64, thread: &Thread, snippet: &str) -> Option<ThreadSu
         unread: thread.messages.iter().any(|m| has_label(m, "UNREAD")),
         starred: thread.messages.iter().any(|m| has_label(m, "STARRED")),
         message_count: u32::try_from(thread.messages.len()).unwrap_or(u32::MAX),
+        labels: labels_of(thread),
     })
 }
 
@@ -752,6 +860,7 @@ fn view(
         in_inbox: any("INBOX"),
         spam: any("SPAM"),
         trashed: any("TRASH"),
+        labels: labels_of(thread),
     }
 }
 
