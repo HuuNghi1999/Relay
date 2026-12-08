@@ -10,6 +10,10 @@ export interface Draft {
   bcc: string;
   subject: string;
   body: string;
+  /** A reply's quoted history as it was filled in, or "" without one. */
+  history: string;
+  /** The history is out of sight, not in `body`. It is still sent. */
+  folded: boolean;
   replyTo: MailReplyRef | null;
   kind: "new" | "reply" | "forward";
   /** The user typed something worth asking about before discarding. */
@@ -37,6 +41,21 @@ export const changed = (draft: Draft, patch: Partial<Draft>): Draft => ({
   clientId: draft.mayHaveSent ? crypto.randomUUID() : draft.clientId,
 });
 
+/** What is sent: the text written, then any folded history. */
+export const fullBody = ({ body, history, folded }: Draft): string =>
+  folded ? body.trimEnd() + history : body;
+
+/** Only while the history is still there untouched, at the end. */
+export const canFold = ({ body, history, folded }: Draft): boolean =>
+  !folded && history !== "" && body.endsWith(history);
+
+/** Folds or unfolds. The message is the same, so this is not an edit. */
+export const toggleHistory = (draft: Draft): Draft => {
+  if (draft.folded) return { ...draft, body: fullBody(draft), folded: false };
+  if (!canFold(draft)) return draft;
+  return { ...draft, body: draft.body.slice(0, -draft.history.length), folded: true };
+};
+
 export const emptyDraft = (accountId: number): Draft => ({
   clientId: crypto.randomUUID(),
   accountId,
@@ -45,6 +64,8 @@ export const emptyDraft = (accountId: number): Draft => ({
   bcc: "",
   subject: "",
   body: "",
+  history: "",
+  folded: false,
   replyTo: null,
   kind: "new",
   edited: false,

@@ -5,7 +5,7 @@ import { strings } from "../i18n/strings";
 import { Banner } from "../ui/Banner";
 import { Button } from "../ui/Button";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
-import { changed } from "./draft";
+import { canFold, changed, toggleHistory } from "./draft";
 import type { Draft } from "./draft";
 
 interface ComposeWindowProps {
@@ -45,6 +45,8 @@ export function ComposeWindow({
       to.current?.focus();
     }
   }, []);
+
+  const quoteLabel = draft.folded ? strings.compose.showQuoted : strings.compose.hideQuoted;
 
   const set = (patch: Partial<Draft>) => onChange(changed(draft, patch));
 
@@ -115,13 +117,31 @@ export function ComposeWindow({
       )}
       {field("subject", strings.compose.subject)}
 
-      <textarea
-        ref={body}
-        className="rl-compose__body rl-body-md"
-        aria-label={strings.compose.message}
-        value={draft.body}
-        onChange={(e) => set({ body: e.target.value })}
-      />
+      {/* One box, so the folded history reads as part of the message. */}
+      <div className="rl-compose__editor">
+        <textarea
+          ref={body}
+          className="rl-compose__body rl-body-md"
+          aria-label={strings.compose.message}
+          value={draft.body}
+          onChange={(e) => set({ body: e.target.value })}
+        />
+        {draft.folded || canFold(draft) ? (
+          <button
+            type="button"
+            className="rl-compose__quote"
+            aria-label={quoteLabel}
+            aria-expanded={!draft.folded}
+            title={quoteLabel}
+            onClick={() => {
+              onChange(toggleHistory(draft));
+              body.current?.focus();
+            }}
+          >
+            •••
+          </button>
+        ) : null}
+      </div>
 
       <p className="rl-body-sm rl-muted rl-compose__note">
         {draft.kind === "forward" ? `${strings.compose.noAttachments} ` : ""}

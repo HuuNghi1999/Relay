@@ -1,10 +1,14 @@
 import { useCallback, useState } from "react";
 import type { SyntheticEvent } from "react";
+import { strings } from "../i18n/strings";
+import { foldQuoted } from "./foldQuoted";
 
 interface MessageFrameProps {
   /** HTML already sanitized in Rust. */
   html: string;
   allowRemoteImages: boolean;
+  /** Off for spam, where everything stays in view. */
+  foldHistory: boolean;
   title: string;
   onLink: (url: string) => void;
 }
@@ -32,6 +36,10 @@ export function frameDocument(html: string, allowRemoteImages: boolean): string 
     ".rl-link-address{display:inline;padding:0 4px;border:1px solid #c3c6d7;border-radius:4px;" +
     "background:#fff;color:#434655;font:12px/1.5 Consolas,monospace;letter-spacing:normal;" +
     "text-transform:none;white-space:normal;word-break:break-all}" +
+    ".rl-quote>summary{display:inline-block;margin:8px 0;padding:0 6px;list-style:none;cursor:pointer;" +
+    "font:11px/12px 'Segoe UI',sans-serif;" +
+    "border:1px solid #c3c6d7;border-radius:4px;background:#f1f3f8;color:#434655}" +
+    ".rl-quote>summary::-webkit-details-marker{display:none}" +
     "</style></head><body>" +
     html +
     "</body></html>"
@@ -64,7 +72,13 @@ export function tidyBlockedImages(doc: Document): void {
  * so nothing inside can run or reach Tauri. `allow-same-origin` only lets the
  * app measure the height and intercept link clicks from outside.
  */
-export function MessageFrame({ html, allowRemoteImages, title, onLink }: MessageFrameProps) {
+export function MessageFrame({
+  html,
+  allowRemoteImages,
+  foldHistory,
+  title,
+  onLink,
+}: MessageFrameProps) {
   const [height, setHeight] = useState(120);
 
   const onLoad = useCallback(
@@ -72,6 +86,12 @@ export function MessageFrame({ html, allowRemoteImages, title, onLink }: Message
       const doc = event.currentTarget.contentDocument;
       if (!doc?.body) return;
       tidyBlockedImages(doc);
+      const history = foldHistory ? foldQuoted(doc, strings.compose.showQuoted) : null;
+      // The root is never shorter than the frame, so folding back reads the body.
+      history?.addEventListener("toggle", () => {
+        const content = history.open ? doc.documentElement : doc.body;
+        setHeight(Math.ceil(content.scrollHeight));
+      });
       const measure = () => setHeight(Math.ceil(doc.documentElement.scrollHeight));
       measure();
       doc.querySelectorAll("img").forEach((img) => img.addEventListener("load", measure));
@@ -86,7 +106,7 @@ export function MessageFrame({ html, allowRemoteImages, title, onLink }: Message
       doc.addEventListener("click", intercept);
       doc.addEventListener("auxclick", intercept);
     },
-    [onLink],
+    [onLink, foldHistory],
   );
 
   return (

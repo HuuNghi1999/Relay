@@ -736,7 +736,7 @@
 }
 .rl-compose__field input,
 .rl-compose__field select,
-.rl-compose__body {
+.rl-compose__editor {
   min-width: 0;
   padding: 6px 8px;
   border: 1px solid var(--rl-outline-variant);
@@ -753,10 +753,41 @@
   color: var(--rl-primary);
   cursor: pointer;
 }
+.rl-compose__editor {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 160px;
+  padding: 0;
+}
+.rl-compose__editor:focus-within {
+  outline: 2px solid var(--rl-primary);
+  outline-offset: 1px;
+}
 .rl-compose__body {
   flex: 1;
-  min-height: 160px;
+  min-height: 0;
+  padding: 6px 8px;
+  border: 0;
+  background: transparent;
+  color: inherit;
   resize: none;
+}
+/* The box carries the outline for the text inside it. */
+.rl-compose__body:focus-visible {
+  outline: none;
+}
+.rl-compose__quote {
+  align-self: flex-start;
+  margin: 0 8px 8px;
+  padding: 0 6px;
+  font-size: 11px;
+  line-height: 12px;
+  border: 1px solid var(--rl-outline-variant);
+  border-radius: var(--rl-radius);
+  background: var(--rl-surface-container);
+  color: var(--rl-on-surface-variant);
+  cursor: pointer;
 }
 .rl-compose__actions {
   display: flex;

@@ -257,6 +257,7 @@ export function ThreadReader({
                 <MessageFrame
                   html={m.html}
                   allowRemoteImages={!m.spam && m.imagesAllowed}
+                  foldHistory={!m.spam}
                   title={strings.mail.messageBody(sender)}
                   onLink={m.spam ? ignoreLink : setLink}
                 />

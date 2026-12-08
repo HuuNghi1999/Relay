@@ -7,7 +7,7 @@ import { mailComposePrefill, mailSend } from "../ipc/mail";
 import type { ComposeMode } from "../ipc/mail";
 import { useInboxSettings } from "../settings/InboxSettingsProvider";
 import { ComposeWindow } from "./ComposeWindow";
-import { emptyDraft } from "./draft";
+import { emptyDraft, fullBody } from "./draft";
 import type { Draft, Outbox } from "./draft";
 import { OutboxBar } from "./OutboxBar";
 
@@ -73,6 +73,10 @@ export function ComposeProvider({
       const draft: Draft = {
         ...emptyDraft(accountId),
         ...start,
+        // A reply starts empty. A forward shows the message it is passing on.
+        body: mode === "forward" ? start.body : "",
+        history: mode === "forward" ? "" : start.body,
+        folded: mode !== "forward" && start.body !== "",
         // A forward starts a conversation of its own.
         replyTo: mode === "forward" ? null : { threadId, messageId },
         kind: mode === "forward" ? "forward" : "reply",
@@ -86,14 +90,14 @@ export function ComposeProvider({
   const deliver = useCallback(async (draft: Draft) => {
     setOutbox({ status: "sending", draft });
     try {
-      const { clientId, to, cc, bcc, subject, body, replyTo } = draft;
+      const { clientId, to, cc, bcc, subject, replyTo } = draft;
       const result = await mailSend(draft.accountId, {
         clientId,
         to,
         cc,
         bcc,
         subject,
-        body,
+        body: fullBody(draft),
         replyTo,
       });
       // "Sent" only ever follows Gmail's own confirmation.

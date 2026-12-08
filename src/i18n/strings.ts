@@ -188,6 +188,8 @@ export const strings = {
       "Gmail did not confirm. The message may have been sent: check Sent before trying again.",
     mayHaveSent: "This message may already have been sent. Check Sent before sending it again.",
     openMessage: "Open message",
+    showQuoted: "Show quoted text",
+    hideQuoted: "Hide quoted text",
     dismiss: "Dismiss",
     undoSend: "Undo Send",
     undoSendHelp:

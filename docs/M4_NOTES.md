@@ -9,7 +9,11 @@ Three stages: **M4a (compose and send)**, M4b (drafts), M4c (attachments). Only 
   its newest message. None of the three is offered for spam, and Rust refuses it as well.
 - A new message starts from the selected account, or the default sender in All Inboxes, and the account can be
   changed. A reply or forward always uses the account that holds the conversation. "From" is always shown.
-- Plain text only. Quoted originals are converted to text. Reply-To is honoured and your own address is left out.
+- Plain text only. Quoted originals are converted to text. A reply keeps the history folded behind "•••"; it is
+  still sent, and unfolding it lets you edit or remove it. It folds back while it is unchanged. A forward shows it from the start.
+  Reply-To is honoured and your own address is left out.
+- When reading, quoted history at the end of a message is folded behind "•••" (plain ">" quotes and the Gmail and
+  Apple Mail containers). Forwarded messages, replies written between quotes and spam are shown in full.
 - The compose window does not block the app. One message at a time: while one is waiting or has failed, another
   cannot be started.
 - Undo Send holds the message for 10 seconds by default (Settings → Sending: off, 5, 10 or 30). Ctrl+Enter sends.

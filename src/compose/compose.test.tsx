@@ -190,11 +190,44 @@ describe("composing", () => {
     expect(screen.queryByRole("combobox", { name: "From" })).not.toBeInTheDocument();
     expect(screen.getByRole("dialog", { name: "Reply" })).toHaveTextContent("user2@example.test");
     expect(field("Message")).toHaveFocus();
+    // The history is folded away, and still goes with the reply.
+    expect(field("Message")).toHaveValue("");
+    type("Message", "My answer\n");
     await click("Send");
     expect(mailIpc.mailSend).toHaveBeenCalledWith(
       2,
-      expect.objectContaining({ replyTo: { threadId: "t1", messageId: "m1" } }),
+      expect.objectContaining({
+        body: "My answer\n\n> earlier",
+        replyTo: { threadId: "t1", messageId: "m1" },
+      }),
     );
+  });
+
+  it("unfolds the quoted text so it can be edited or removed", async () => {
+    vi.mocked(mailIpc.mailComposePrefill).mockResolvedValue({
+      to: "them@example.test",
+      cc: "",
+      subject: "Re: Hi",
+      body: "\n\n> earlier",
+    });
+    await start();
+    await click("Answer");
+    await click("Show quoted text");
+    expect(field("Message")).toHaveValue("\n\n> earlier");
+    expect(screen.queryByRole("button", { name: "Show quoted text" })).not.toBeInTheDocument();
+
+    // It folds back as long as it is untouched.
+    type("Message", "Hello\n\n> earlier");
+    await click("Hide quoted text");
+    expect(field("Message")).toHaveValue("Hello");
+    await click("Show quoted text");
+    expect(field("Message")).toHaveValue("Hello\n\n> earlier");
+
+    // Once edited it cannot be separated again.
+    type("Message", "Only this");
+    expect(screen.queryByRole("button", { name: /quoted text/ })).not.toBeInTheDocument();
+    await click("Send");
+    expect(sent(0)?.body).toBe("Only this");
   });
 
   it("forwards as a new conversation and says attachments are left out", async () => {
