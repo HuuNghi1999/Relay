@@ -1,6 +1,6 @@
 # M4 notes — compose, drafts and attachments
 
-Three stages: **M4a (compose and send)**, M4b (drafts), M4c (attachments). Only M4a is built. Decisions are in
+Three stages: **M4a (compose and send)**, **M4b (drafts)**, M4c (attachments). M4a and M4b are built. Decisions are in
 `OPEN_QUESTIONS.md` under "Decided for M4".
 
 ## What M4a does
@@ -20,6 +20,22 @@ Three stages: **M4a (compose and send)**, M4b (drafts), M4c (attachments). Only 
 - The send notice sits at the bottom in inverted colours. "Message sent." has a green tick and stays 8 seconds
   unless closed; a failed or unconfirmed send is tinted red or amber and stays until the message is opened.
 
+## Drafts (M4b)
+
+- A message is saved to Gmail Drafts 2 seconds after typing pauses, and when Send starts the Undo delay. An
+  untouched message is never saved. "Close" keeps the draft; "Discard" deletes it from Gmail after asking.
+- If saving fails, one copy of that message is kept in `drafts/` under the app data folder, encrypted with Windows
+  data protection (only this Windows user can read it). Relay retries every 30 seconds and removes the file once
+  Gmail has the draft, or when the message is sent or discarded, or the account is removed.
+- On start, a message still in that folder is opened again.
+- A draft is continued from the conversation ("Edit draft"), including ones written elsewhere. Drafts with
+  attachments cannot be edited here yet. Formatting is lost on saving; the window says so first.
+- A draft is sent through Gmail's own send-draft call, so Gmail removes it. If it was already sent or deleted
+  elsewhere, Relay sends nothing and says so.
+
+Limits: typing in the last 2 seconds before quitting can be lost. A recipient that is not yet a complete address
+is not stored in the Gmail draft. If several messages are waiting on disk, they come back one per start.
+
 ## Sending safely
 
 - "Message sent." appears only after Gmail accepts the message.
@@ -29,17 +45,20 @@ Three stages: **M4a (compose and send)**, M4b (drafts), M4c (attachments). Only 
 - Retrying an unchanged message reuses its id, so Relay looks for it before sending again. Editing it first makes
   it a new message; the warning to check Sent stays.
 - Rust validates recipients and headers (no line breaks, at most 100 recipients, body at most 1 MiB).
-- Nothing about a message being written or sent is logged or stored on disk.
+- Nothing about a message being written or sent is logged. The only thing stored on disk is the encrypted copy
+  described above.
 
 ## Limitations
 
-- **Drafts are not saved yet (M4b).** Quitting Relay loses a message being written, one waiting for Undo Send,
-  and one that failed.
 - **No attachments yet (M4c).** Forwarding does not carry the original's attachments.
 - No formatting, signatures or contact suggestions. Reply and forward act on the newest message only.
 - The list does not refresh itself after a send; use Refresh.
 
 ## To check with a real account
+
+- Drafts: the draft appears in Gmail web as you type, only once, and disappears after sending.
+- Going offline while writing, quitting, then starting again brings the message back.
+- Continuing a draft started in Gmail web, including a reply, keeps it in its conversation.
 
 - A reply stays in the same conversation, in Relay and in Gmail web, and at the recipient's side.
 - The sender name the recipient sees.

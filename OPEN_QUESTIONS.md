@@ -109,6 +109,7 @@ This file separates known requirements from unresolved implementation choices. T
 - **DECIDED:** Undo Send holds a message for 10 seconds by default; changeable in Settings, including off.
 - **DECIDED:** attachments of spam messages cannot be downloaded; "Not spam" comes first.
 - M4 is delivered in stages: M4a (compose, reply, forward, send), M4b (drafts), M4c (attachments). Per-account signatures are left for later.
+- **Assumed in M4b, to confirm:** a draft with formatting written elsewhere can be continued after a warning that only the text is kept; a draft with attachments cannot be edited in Relay until M4c.
 
 ## 14. Inbox categories and spam (built; real-mail checks pending)
 

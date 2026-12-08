@@ -32,7 +32,7 @@ pub struct Outgoing {
 }
 
 /// What ties a reply to the message it answers.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct Threading {
     pub in_reply_to: Option<String>,
     pub references: Vec<String>,
@@ -96,6 +96,36 @@ pub fn outgoing(
         cc,
         bcc,
         subject: subject.to_owned(),
+        body: body.to_owned(),
+    })
+}
+
+/// A message still being written: nothing has to be complete yet. Recipients
+/// that are not yet usable addresses are left out.
+pub fn draft(
+    from: Address,
+    to: &str,
+    cc: &str,
+    bcc: &str,
+    subject: &str,
+    body: &str,
+) -> Result<Outgoing, AppError> {
+    if body.len() > MAX_BODY_BYTES {
+        return Err(invalid("The message is too long."));
+    }
+    let usable = |field: &str| -> Vec<Address> {
+        parse::addresses(&one_line(field).replace(';', ","))
+            .into_iter()
+            .filter(|a| valid_email(&a.email))
+            .take(MAX_RECIPIENTS)
+            .collect()
+    };
+    Ok(Outgoing {
+        from,
+        to: usable(to),
+        cc: usable(cc),
+        bcc: usable(bcc),
+        subject: one_line(subject).chars().take(MAX_SUBJECT_CHARS).collect(),
         body: body.to_owned(),
     })
 }
@@ -188,6 +218,53 @@ fn message_ids(value: &str) -> Vec<String> {
         .filter(|id| !id.is_empty() && id.len() <= 250 && id.chars().all(|c| c.is_ascii_graphic()))
         .map(|id| format!("<{id}>"))
         .collect()
+}
+
+/// The headers a saved draft already carries.
+pub fn draft_threading(draft: &Message) -> Threading {
+    let value = |name: &str| parse::header(&draft.payload, name).unwrap_or_default();
+    Threading {
+        in_reply_to: message_ids(&value("In-Reply-To")).into_iter().next(),
+        references: message_ids(&value("References")),
+    }
+}
+
+/// A saved draft as the compose window shows it.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Reopened {
+    pub to: String,
+    pub cc: String,
+    pub bcc: String,
+    pub subject: String,
+    pub body: String,
+    /// It has HTML, which saving from here would drop.
+    pub formatted: bool,
+}
+
+pub fn reopen(draft: &Message) -> Reopened {
+    let header = |name: &str| parse::header(&draft.payload, name).unwrap_or_default();
+    let list = |name: &str| {
+        parse::addresses(&header(name))
+            .iter()
+            .map(typed)
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let content = parse::content(&draft.payload);
+    let formatted = content.html.is_some();
+    let body = match (content.text, content.html) {
+        (Some(text), _) => text.replace("\r\n", "\n"),
+        (None, Some(html)) => html_to_text(&html),
+        (None, None) => String::new(),
+    };
+    Reopened {
+        to: list("To"),
+        cc: list("Cc"),
+        bcc: list("Bcc"),
+        subject: one_line(&header("Subject")),
+        body,
+        formatted,
+    }
 }
 
 pub fn threading(original: &Message) -> Threading {

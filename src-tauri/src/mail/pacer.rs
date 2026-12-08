@@ -19,6 +19,8 @@ pub mod cost {
     /// Label and Trash changes. Assumed no dearer than reading a row.
     pub const CHANGE: u32 = 40;
     pub const SEND: u32 = 100;
+    /// Saving, listing or deleting a draft. Assumed, like `SEND`.
+    pub const DRAFT: u32 = 40;
 }
 
 const WINDOW: Duration = Duration::from_secs(60);

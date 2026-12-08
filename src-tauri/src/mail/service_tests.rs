@@ -46,6 +46,32 @@ fn route(request: &str, broken_b: bool) -> (u16, String) {
             r#"{"labels":[{"id":"INBOX","name":"INBOX","type":"system"},{"id":"L2","name":"zeta","type":"user"},{"id":"L1","name":"Alpha","type":"user"}]}"#.into(),
         );
     }
+    // Drafts. Account B's creation gets no clear answer, as when offline.
+    if line.starts_with("POST /gmail/drafts ") {
+        return if is_a {
+            (200, r#"{"id":"d1"}"#.into())
+        } else {
+            (503, "{}".into())
+        };
+    }
+    if line.starts_with("GET /gmail/drafts/d1") {
+        return (
+            200,
+            r#"{"id":"d1","message":{"id":"m-d1","threadId":"t-d1","payload":{"mimeType":"text/plain",
+            "headers":[{"name":"To","value":"Friend <friend@example.test>"},{"name":"Subject","value":"Half written"}],
+            "body":{"size":5,"data":"SGVsbG8"}}}}"#
+                .into(),
+        );
+    }
+    if line.starts_with("GET /gmail/drafts?") && !line.contains("rfc822msgid") {
+        return (
+            200,
+            r#"{"drafts":[{"id":"d1","message":{"id":"m-d1"}}]}"#.into(),
+        );
+    }
+    if line.starts_with("PUT /gmail/drafts/") || line.starts_with("DELETE /gmail/drafts/") {
+        return (200, "{}".into());
+    }
     // Account B's sending breaks half way: no clear answer.
     if line.starts_with("POST /gmail/messages/send ") && !is_a {
         return (500, "{}".into());
@@ -483,6 +509,8 @@ async fn user_labels_can_be_changed_but_system_labels_cannot() {
 fn letter(client_id: &str) -> SendRequest {
     SendRequest {
         client_id: client_id.into(),
+        draft_key: format!("key-{client_id}"),
+        kind: "new".into(),
         to: "friend@example.test".into(),
         cc: String::new(),
         bcc: String::new(),
@@ -523,6 +551,7 @@ async fn an_unclear_answer_is_reported_and_checked_before_any_retry() {
     f.mail.send(f.b, letter("client-0002")).await.unwrap();
     let after: Vec<_> = f.server.requests().split_off(before);
     assert!(after[0].contains("rfc822msgid"), "{after:?}");
+    assert!(after[0].contains("in%3Asent"), "{after:?}");
     assert_eq!(sends(&f.server).len(), 2);
 }
 
@@ -552,4 +581,124 @@ async fn nothing_is_sent_for_bad_input_or_an_unknown_account() {
         .await;
     assert!(spam.is_err());
     assert!(sends(&f.server).is_empty());
+}
+
+/// Reversible and obviously not the plain text; Windows encryption has its own test.
+struct Flip;
+
+impl recovery::Seal for Flip {
+    fn seal(&self, plain: &[u8]) -> Option<Vec<u8>> {
+        Some(plain.iter().map(|b| b ^ 0x5a).collect())
+    }
+
+    fn open(&self, sealed: &[u8]) -> Option<Vec<u8>> {
+        self.seal(sealed)
+    }
+}
+
+/// A fixture that keeps its offline copies in a folder of its own.
+async fn drafting(name: &str) -> (Fixture, std::path::PathBuf) {
+    let mut f = fixture(false).await;
+    let dir = std::env::temp_dir().join(format!("relay-test-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let mail = Arc::into_inner(f.mail).expect("not shared yet");
+    f.mail =
+        Arc::new(mail.with_recovery(recovery::RecoveryStore::new(dir.clone(), Box::new(Flip))));
+    (f, dir)
+}
+
+fn calls(server: &TestServer, start: &str) -> usize {
+    server
+        .requests()
+        .iter()
+        .filter(|r| r.starts_with(start))
+        .count()
+}
+
+fn kept_files(dir: &std::path::Path) -> Vec<Vec<u8>> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .map(|e| std::fs::read(e.path()).unwrap())
+        .collect()
+}
+
+#[tokio::test]
+async fn a_draft_is_created_once_then_updated_and_sent_as_itself() {
+    let (f, dir) = drafting("send").await;
+    for _ in 0..2 {
+        let saved = f.mail.save_draft(f.a, letter("client-1000")).await.unwrap();
+        assert_eq!(saved, drafts::Saved::Gmail);
+    }
+    assert_eq!(calls(&f.server, "POST /gmail/drafts "), 1);
+    assert_eq!(calls(&f.server, "PUT /gmail/drafts/d1 "), 1);
+    assert!(
+        kept_files(&dir).is_empty(),
+        "nothing on disk while Gmail works"
+    );
+
+    f.mail.send(f.a, letter("client-1000")).await.unwrap();
+    assert_eq!(calls(&f.server, "POST /gmail/drafts/send "), 1);
+    assert!(sends(&f.server).is_empty(), "not sent a second way");
+
+    let before = f.server.requests().len();
+    f.mail.save_draft(f.a, letter("client-1000")).await.unwrap();
+    assert_eq!(f.server.requests().len(), before, "a late save is ignored");
+}
+
+#[tokio::test]
+async fn what_gmail_cannot_take_is_kept_encrypted_until_discarded() {
+    let (f, dir) = drafting("offline").await;
+    let secret = SendRequest {
+        body: "very private words".into(),
+        ..letter("client-1001")
+    };
+    let saved = f.mail.save_draft(f.b, secret).await.unwrap();
+    assert_eq!(saved, drafts::Saved::Local);
+    let files = kept_files(&dir);
+    assert_eq!(files.len(), 1);
+    assert!(!String::from_utf8_lossy(&files[0]).contains("very private words"));
+
+    let kept = f.mail.recover_draft().await.unwrap();
+    assert_eq!(
+        (kept.account_id, kept.body.as_str()),
+        (f.b, "very private words")
+    );
+
+    f.mail.discard_draft("key-client-1001").await.unwrap();
+    assert!(kept_files(&dir).is_empty());
+    assert!(f.mail.recover_draft().await.is_none());
+}
+
+#[tokio::test]
+async fn removing_an_account_removes_its_offline_copies() {
+    let (f, dir) = drafting("forget").await;
+    f.mail.save_draft(f.b, letter("client-1002")).await.unwrap();
+    f.mail.forget(f.b);
+    assert!(kept_files(&dir).is_empty());
+}
+
+#[tokio::test]
+async fn a_gmail_draft_can_be_reopened_changed_and_thrown_away() {
+    let f = fixture(false).await;
+    let opened = f
+        .mail
+        .open_draft(f.a, "m-d1", "key-client-1003")
+        .await
+        .unwrap();
+    assert_eq!(opened.to, "Friend <friend@example.test>");
+    assert_eq!(
+        (opened.subject.as_str(), opened.body.as_str()),
+        ("Half written", "Hello")
+    );
+    assert!(!opened.formatted);
+
+    f.mail.save_draft(f.a, letter("client-1003")).await.unwrap();
+    assert_eq!(calls(&f.server, "PUT /gmail/drafts/d1 "), 1);
+    assert_eq!(calls(&f.server, "POST /gmail/drafts "), 0);
+
+    f.mail.discard_draft("key-client-1003").await.unwrap();
+    assert_eq!(calls(&f.server, "DELETE /gmail/drafts/d1 "), 1);
 }

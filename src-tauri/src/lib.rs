@@ -45,10 +45,13 @@ pub fn run() {
                 oauth,
             ));
             app.manage(Arc::clone(&accounts));
-            app.manage(Arc::new(MailService::new(
-                Arc::clone(&accounts),
-                GmailClient::new()?,
-            )));
+            let mail = MailService::new(Arc::clone(&accounts), GmailClient::new()?);
+            #[cfg(windows)]
+            let mail = mail.with_recovery(mail::recovery::RecoveryStore::new(
+                data_dir.join("drafts"),
+                Box::new(mail::recovery::Dpapi),
+            ));
+            app.manage(Arc::new(mail));
             // Surface expired or revoked consent soon after launch.
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
@@ -79,6 +82,10 @@ pub fn run() {
         commands::mail::mail_thread_set_category,
         commands::mail::mail_compose_prefill,
         commands::mail::mail_send,
+        commands::mail::mail_draft_save,
+        commands::mail::mail_draft_discard,
+        commands::mail::mail_draft_open,
+        commands::mail::mail_draft_recover,
         commands::mail::mail_info,
         commands::mail::mail_category_counts,
         commands::mail::mail_open_link,
@@ -110,6 +117,10 @@ pub fn run() {
         commands::mail::mail_thread_set_category,
         commands::mail::mail_compose_prefill,
         commands::mail::mail_send,
+        commands::mail::mail_draft_save,
+        commands::mail::mail_draft_discard,
+        commands::mail::mail_draft_open,
+        commands::mail::mail_draft_recover,
         commands::mail::mail_info,
         commands::mail::mail_category_counts,
         commands::mail::mail_open_link,

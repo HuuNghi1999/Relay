@@ -46,11 +46,45 @@ pub struct Thread {
 #[serde(default, rename_all = "camelCase")]
 pub struct Message {
     pub id: String,
+    pub thread_id: String,
     pub label_ids: Vec<String>,
     pub snippet: String,
     /// Milliseconds since the epoch, as a decimal string.
     pub internal_date: String,
     pub payload: Part,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct MessageList {
+    pub messages: Vec<MessageRef>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct MessageRef {
+    pub id: String,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DraftList {
+    pub drafts: Vec<DraftRef>,
+    pub next_page_token: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct DraftRef {
+    pub id: String,
+    pub message: MessageRef,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct Draft {
+    pub id: String,
+    pub message: Message,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]

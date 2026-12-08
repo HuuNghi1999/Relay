@@ -7,7 +7,14 @@ vi.mock("../ipc/accounts", () => ({
   accountsList: vi.fn(),
   onAccountsChanged: vi.fn(() => Promise.resolve(() => undefined)),
 }));
-vi.mock("../ipc/mail", () => ({ mailComposePrefill: vi.fn(), mailSend: vi.fn() }));
+vi.mock("../ipc/mail", () => ({
+  mailComposePrefill: vi.fn(),
+  mailSend: vi.fn(),
+  mailDraftSave: vi.fn(),
+  mailDraftDiscard: vi.fn(),
+  mailDraftOpen: vi.fn(),
+  mailDraftRecover: vi.fn(),
+}));
 vi.mock("../ipc/settings", () => ({
   onSettingsChanged: vi.fn(() => Promise.resolve(() => undefined)),
 }));
@@ -29,7 +36,7 @@ const account = (id: number): AccountSummary => ({
 });
 
 function Harness() {
-  const { compose, answer, canCompose } = useCompose();
+  const { compose, answer, editDraft, canCompose } = useCompose();
   const original = { accountId: 2, threadId: "t1", messageId: "m1" };
   return (
     <>
@@ -38,6 +45,7 @@ function Harness() {
       </button>
       <button onClick={() => void answer("reply", original)}>Answer</button>
       <button onClick={() => void answer("forward", original)}>Pass on</button>
+      <button onClick={() => void editDraft(2, "m9")}>Continue draft</button>
       <input aria-label="elsewhere" />
     </>
   );
@@ -90,6 +98,9 @@ beforeEach(() => {
     accounts: [account(1), account(2)],
   });
   vi.mocked(mailIpc.mailSend).mockResolvedValue("sent");
+  vi.mocked(mailIpc.mailDraftSave).mockResolvedValue("gmail");
+  vi.mocked(mailIpc.mailDraftDiscard).mockResolvedValue(null);
+  vi.mocked(mailIpc.mailDraftRecover).mockResolvedValue(null);
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -259,7 +270,7 @@ describe("composing", () => {
     expect(field("Message")).toHaveValue("Body text");
     await click("Discard");
     const confirm = within(screen.getByRole("alertdialog"));
-    fireEvent.click(confirm.getByRole("button", { name: "Discard" }));
+    await act(async () => void fireEvent.click(confirm.getByRole("button", { name: "Discard" })));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
@@ -269,5 +280,128 @@ describe("composing", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     fireEvent.keyDown(document.body, { key: "c" });
     expect(screen.getByRole("dialog", { name: "New message" })).toBeInTheDocument();
+  });
+});
+
+describe("drafts", () => {
+  const saved = (n: number) => vi.mocked(mailIpc.mailDraftSave).mock.calls[n]?.[1];
+
+  it("saves after a pause in typing, never an untouched message", async () => {
+    await start();
+    vi.useFakeTimers();
+    await click("Compose");
+    await tick(5);
+    expect(mailIpc.mailDraftSave).not.toHaveBeenCalled();
+    type("Subject", "Hel");
+    type("Subject", "Hello");
+    await tick(2);
+    expect(mailIpc.mailDraftSave).toHaveBeenCalledTimes(1);
+    expect(saved(0)?.subject).toBe("Hello");
+    expect(screen.getByText("Saved to Gmail Drafts.")).toBeInTheDocument();
+  });
+
+  it("says when only this computer has it, tries again and stays open", async () => {
+    vi.mocked(mailIpc.mailDraftSave).mockResolvedValue("local");
+    await start();
+    vi.useFakeTimers();
+    await write();
+    await tick(2);
+    expect(screen.getByText(/An encrypted copy is on this computer/)).toBeInTheDocument();
+    await click("Close");
+    expect(field("Message")).toHaveValue("Body text");
+
+    vi.mocked(mailIpc.mailDraftSave).mockResolvedValue("gmail");
+    await tick(30);
+    expect(screen.getByText("Saved to Gmail Drafts.")).toBeInTheDocument();
+    await click("Close");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("keeps one draft id through saving and sending", async () => {
+    await start(5);
+    await write();
+    await click("Send");
+    expect(mailIpc.mailDraftSave).toHaveBeenCalledTimes(1);
+    vi.useFakeTimers();
+    await click("Undo");
+    await click("Send");
+    await tick(5);
+    expect(sent(0)?.draftKey).toBe(saved(0)?.draftKey);
+  });
+
+  it("deletes the draft on discard, and keeps the window if that fails", async () => {
+    vi.mocked(mailIpc.mailDraftDiscard).mockRejectedValueOnce(
+      new IpcError("network_unavailable", "No connection."),
+    );
+    await start();
+    await write();
+    const discard = async () => {
+      await click("Discard");
+      const confirm = within(screen.getByRole("alertdialog"));
+      await act(async () => void fireEvent.click(confirm.getByRole("button", { name: "Discard" })));
+    };
+    await discard();
+    expect(screen.getByText("No connection.")).toBeInTheDocument();
+    expect(field("Message")).toHaveValue("Body text");
+    await discard();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("brings back a message Gmail never received", async () => {
+    vi.mocked(mailIpc.mailDraftRecover).mockResolvedValue({
+      accountId: 2,
+      message: {
+        clientId: "client-kept",
+        draftKey: "key-kept",
+        kind: "new",
+        to: "someone@example.test",
+        cc: "",
+        bcc: "",
+        subject: "Kept",
+        body: "from last time",
+        replyTo: null,
+      },
+    });
+    render(
+      <InboxSettingsProvider
+        initial={{
+          inboxLayout: "single",
+          hiddenCategories: [],
+          loadRemoteImages: false,
+          undoSendSeconds: 0,
+        }}
+      >
+        <AccountsProvider>
+          <ComposeProvider defaultAccountId={null}>
+            <Harness />
+          </ComposeProvider>
+        </AccountsProvider>
+      </InboxSettingsProvider>,
+    );
+    expect(await screen.findByText(/Restored from this computer/)).toBeInTheDocument();
+    expect(field("Message")).toHaveValue("from last time");
+    await click("Send");
+    expect(mailIpc.mailSend).toHaveBeenCalledWith(
+      2,
+      expect.objectContaining({ draftKey: "key-kept" }),
+    );
+  });
+
+  it("continues a Gmail draft from its own account and warns about formatting", async () => {
+    vi.mocked(mailIpc.mailDraftOpen).mockResolvedValue({
+      to: "someone@example.test",
+      cc: "",
+      bcc: "",
+      subject: "Started elsewhere",
+      body: "so far",
+      formatted: true,
+    });
+    await start();
+    await click("Continue draft");
+    expect(screen.getByRole("dialog", { name: "Draft" })).toHaveTextContent("user2@example.test");
+    expect(screen.queryByRole("combobox", { name: "From" })).not.toBeInTheDocument();
+    expect(screen.getByText(/keeps only the text/)).toBeInTheDocument();
+    await click("Close");
+    expect(mailIpc.mailDraftSave).not.toHaveBeenCalled();
   });
 });

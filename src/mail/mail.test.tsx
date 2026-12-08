@@ -18,6 +18,10 @@ vi.mock("../ipc/mail", () => ({
   mailThreadSetCategory: vi.fn(() => Promise.resolve(null)),
   mailComposePrefill: vi.fn(),
   mailSend: vi.fn(),
+  mailDraftSave: vi.fn(() => Promise.resolve("gmail")),
+  mailDraftDiscard: vi.fn(() => Promise.resolve(null)),
+  mailDraftOpen: vi.fn(),
+  mailDraftRecover: vi.fn(() => Promise.resolve(null)),
   mailInfo: vi.fn(),
   mailCategoryCounts: vi.fn(),
   mailOpenLink: vi.fn(() => Promise.resolve(null)),
@@ -347,6 +351,7 @@ describe("reading", () => {
           html: "<p>hello</p>",
           blockedRemoteImages: 2,
           imagesAllowed: false,
+          draft: false,
           attachments: [{ filename: "bill.pdf", mimeType: "application/pdf", size: 2048 }],
         },
       ],
@@ -372,6 +377,27 @@ describe("reading", () => {
     expect(await screen.findByRole("dialog", { name: "Reply" })).toHaveTextContent(
       "user1@example.test",
     );
+  });
+
+  it("offers to continue a draft instead of answering it", async () => {
+    const thread = await mailIpc.mailThreadGet(1, "a", [], true);
+    vi.mocked(mailIpc.mailThreadGet).mockResolvedValue({
+      ...thread,
+      messages: thread.messages.map((m) => ({ ...m, draft: true })),
+    });
+    vi.mocked(mailIpc.mailDraftOpen).mockResolvedValue({
+      to: "",
+      cc: "",
+      bcc: "",
+      subject: "Half written",
+      body: "",
+      formatted: false,
+    });
+    await open();
+    expect(screen.queryByRole("button", { name: "Reply" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Edit draft" }));
+    expect(mailIpc.mailDraftOpen).toHaveBeenCalledWith(1, "m1", expect.any(String));
+    expect(await screen.findByRole("dialog", { name: "Draft" })).toBeInTheDocument();
   });
 
   it("offers no reply or forward for spam", async () => {
@@ -446,6 +472,7 @@ describe("spam", () => {
           blockedRemoteImages: 3,
           // Even if this were wrong, spam must not load images.
           imagesAllowed: true,
+          draft: false,
           attachments: [],
         },
       ],

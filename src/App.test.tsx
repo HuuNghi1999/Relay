@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { installMatchMedia } from "./test/matchMedia";
 
 vi.mock("./ipc/mail", () => ({
+  mailDraftRecover: vi.fn(() => Promise.resolve(null)),
   mailThreadsList: vi.fn(() => Promise.resolve({ threads: [], next: [], failures: [] })),
   mailInfo: vi.fn(() => Promise.resolve({ inboxUnread: 0, labels: [], failures: [] })),
 }));

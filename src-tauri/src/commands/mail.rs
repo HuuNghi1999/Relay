@@ -118,6 +118,7 @@ pub struct MailMessage {
     pub blocked_remote_images: u32,
     /// HTTPS images may load in this message: asked for, or the setting is on.
     pub images_allowed: bool,
+    pub draft: bool,
     pub attachments: Vec<MailAttachment>,
 }
 
@@ -309,6 +310,7 @@ pub async fn mail_thread_get(
                 html: m.html,
                 blocked_remote_images: m.blocked_remote_images,
                 images_allowed: m.images_allowed,
+                draft: m.draft,
                 attachments: m
                     .attachments
                     .into_iter()
@@ -422,7 +424,7 @@ pub struct MailPrefill {
     pub body: String,
 }
 
-#[derive(Debug, Deserialize, TS)]
+#[derive(Debug, Deserialize, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct MailReplyRef {
@@ -430,12 +432,15 @@ pub struct MailReplyRef {
     pub message_id: String,
 }
 
-#[derive(Debug, Deserialize, TS)]
+#[derive(Debug, Deserialize, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct MailOutgoing {
     /// Stays the same across retries of one message.
     pub client_id: String,
+    /// Stays the same for as long as the message is being written.
+    pub draft_key: String,
+    pub kind: DraftKind,
     pub to: String,
     pub cc: String,
     pub bcc: String,
@@ -486,13 +491,73 @@ fn valid_client_id(id: &str) -> Result<(), AppError> {
         .ok_or(AppError::InvalidInput("Invalid message identifier."))
 }
 
-#[tauri::command]
-pub async fn mail_send(
-    service: Service<'_>,
-    account_id: i64,
-    message: MailOutgoing,
-) -> Result<SendResult, AppError> {
+/// What the compose window was opened as.
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum DraftKind {
+    New,
+    Reply,
+    Forward,
+    /// Reopened from Gmail Drafts.
+    Draft,
+}
+
+impl DraftKind {
+    fn name(self) -> &'static str {
+        match self {
+            Self::New => "new",
+            Self::Reply => "reply",
+            Self::Forward => "forward",
+            Self::Draft => "draft",
+        }
+    }
+
+    fn from_name(name: &str) -> Self {
+        match name {
+            "reply" => Self::Reply,
+            "forward" => Self::Forward,
+            "draft" => Self::Draft,
+            _ => Self::New,
+        }
+    }
+}
+
+/// Where a save ended up.
+#[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum DraftSaved {
+    Gmail,
+    /// Only the encrypted copy on this computer has it.
+    Local,
+}
+
+#[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct MailOpenedDraft {
+    pub to: String,
+    pub cc: String,
+    pub bcc: String,
+    pub subject: String,
+    pub body: String,
+    /// Saving from Relay would keep only the text.
+    pub formatted: bool,
+}
+
+#[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct MailRecoveredDraft {
+    #[ts(type = "number")]
+    pub account_id: i64,
+    pub message: MailOutgoing,
+}
+
+fn send_request(message: MailOutgoing) -> Result<mail::SendRequest, AppError> {
     valid_client_id(&message.client_id)?;
+    valid_client_id(&message.draft_key)?;
     let reply_to = match message.reply_to {
         Some(reply) => {
             valid_id(&reply.thread_id)?;
@@ -501,20 +566,95 @@ pub async fn mail_send(
         }
         None => None,
     };
-    let outcome = service
-        .send(
-            account_id,
-            mail::SendRequest {
-                client_id: message.client_id,
-                to: message.to,
-                cc: message.cc,
-                bcc: message.bcc,
-                subject: message.subject,
-                body: message.body,
-                reply_to,
-            },
-        )
+    Ok(mail::SendRequest {
+        client_id: message.client_id,
+        draft_key: message.draft_key,
+        kind: message.kind.name().to_owned(),
+        to: message.to,
+        cc: message.cc,
+        bcc: message.bcc,
+        subject: message.subject,
+        body: message.body,
+        reply_to,
+    })
+}
+
+#[tauri::command]
+pub async fn mail_draft_save(
+    service: Service<'_>,
+    account_id: i64,
+    message: MailOutgoing,
+) -> Result<DraftSaved, AppError> {
+    let saved = service
+        .save_draft(account_id, send_request(message)?)
         .await?;
+    Ok(match saved {
+        mail::drafts::Saved::Gmail => DraftSaved::Gmail,
+        mail::drafts::Saved::Local => DraftSaved::Local,
+    })
+}
+
+#[tauri::command]
+pub async fn mail_draft_discard(service: Service<'_>, draft_key: String) -> Result<(), AppError> {
+    valid_client_id(&draft_key)?;
+    service.discard_draft(&draft_key).await
+}
+
+#[tauri::command]
+pub async fn mail_draft_open(
+    service: Service<'_>,
+    account_id: i64,
+    message_id: String,
+    draft_key: String,
+) -> Result<MailOpenedDraft, AppError> {
+    valid_id(&message_id)?;
+    valid_client_id(&draft_key)?;
+    let content = service
+        .open_draft(account_id, &message_id, &draft_key)
+        .await?;
+    Ok(MailOpenedDraft {
+        to: content.to,
+        cc: content.cc,
+        bcc: content.bcc,
+        subject: content.subject,
+        body: content.body,
+        formatted: content.formatted,
+    })
+}
+
+#[tauri::command]
+pub async fn mail_draft_recover(
+    service: Service<'_>,
+) -> Result<Option<MailRecoveredDraft>, AppError> {
+    Ok(service
+        .recover_draft()
+        .await
+        .map(|kept| MailRecoveredDraft {
+            account_id: kept.account_id,
+            message: MailOutgoing {
+                client_id: kept.client_id,
+                draft_key: kept.draft_key,
+                kind: DraftKind::from_name(&kept.kind),
+                to: kept.to,
+                cc: kept.cc,
+                bcc: kept.bcc,
+                subject: kept.subject,
+                body: kept.body,
+                reply_to: kept.reply_to.map(|(thread_id, message_id)| MailReplyRef {
+                    thread_id,
+                    message_id,
+                }),
+            },
+        }))
+}
+
+#[tauri::command]
+pub async fn mail_send(
+    service: Service<'_>,
+    account_id: i64,
+    message: MailOutgoing,
+) -> Result<SendResult, AppError> {
+    let outcome = service.send(account_id, send_request(message)?).await?;
     Ok(match outcome {
         mail::SendOutcome::Sent => SendResult::Sent,
         mail::SendOutcome::Unknown => SendResult::Unknown,

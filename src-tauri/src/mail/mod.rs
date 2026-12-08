@@ -4,8 +4,10 @@
 pub mod actions;
 pub mod compose;
 mod css;
+pub mod drafts;
 mod pacer;
 pub mod parse;
+pub mod recovery;
 pub mod sanitize;
 
 use std::collections::{HashMap, VecDeque};
@@ -150,6 +152,8 @@ pub struct MessageView {
     pub html: String,
     pub blocked_remote_images: u32,
     pub images_allowed: bool,
+    /// Not sent yet.
+    pub draft: bool,
     pub attachments: Vec<parse::Attachment>,
 }
 
@@ -206,6 +210,10 @@ pub struct SendRequest {
     pub body: String,
     /// Conversation and message being answered.
     pub reply_to: Option<(String, String)>,
+    /// Names the draft; unlike `client_id` it never changes.
+    pub draft_key: String,
+    /// What the compose window was opened as, to restore it the same way.
+    pub kind: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -234,6 +242,9 @@ pub struct MailService {
     pacer: Pacer,
     /// What happened to each message sent this run, so none goes twice.
     sends: Mutex<HashMap<String, SendState>>,
+    drafts: Mutex<HashMap<String, Arc<tokio::sync::Mutex<drafts::Handle>>>>,
+    /// Absent in tests that do not need it.
+    recovery: Option<recovery::RecoveryStore>,
 }
 
 impl MailService {
@@ -245,7 +256,15 @@ impl MailService {
             summaries: Mutex::default(),
             pacer: Pacer::default(),
             sends: Mutex::default(),
+            drafts: Mutex::default(),
+            recovery: None,
         }
+    }
+
+    /// Where messages Gmail could not take are kept until it does.
+    pub fn with_recovery(mut self, store: recovery::RecoveryStore) -> Self {
+        self.recovery = Some(store);
+        self
     }
 
     /// Accounts a request applies to, and the ones that cannot be asked.
@@ -481,8 +500,10 @@ impl MailService {
             &request.subject,
             &request.body,
         )?;
-        let domain = account.email.rsplit('@').next().unwrap_or("localhost");
-        let message_id = format!("{}.relay@{domain}", request.client_id);
+        let message_id = drafts::message_id(&request.client_id, &account.email);
+        // Waits for a save in progress, and holds later ones off.
+        let handle = self.draft_handle(&request.draft_key);
+        let mut handle = handle.lock().await;
 
         let previous = {
             let mut sends = self.sends.lock().unwrap_or_else(PoisonError::into_inner);
@@ -495,8 +516,21 @@ impl MailService {
             }
         };
         let result = self
-            .deliver(account_id, &request, &message, &message_id, previous)
+            .deliver(
+                account_id,
+                &request,
+                &message,
+                &message_id,
+                previous,
+                &mut handle,
+            )
             .await;
+        if matches!(result, Ok(SendOutcome::Sent)) {
+            handle.closed = true;
+            if let Some(store) = &self.recovery {
+                store.remove(&request.draft_key);
+            }
+        }
         {
             let mut sends = self.sends.lock().unwrap_or_else(PoisonError::into_inner);
             let state = match &result {
@@ -510,12 +544,9 @@ impl MailService {
                 None => sends.remove(&request.client_id),
             };
         }
-        if result.as_ref().is_ok_and(|o| *o == SendOutcome::Sent)
-            && let Some((thread_id, _)) = &request.reply_to
-        {
-            let key = (account_id, thread_id.clone());
-            self.lock_cache().retain(|(k, _)| *k != key);
-            self.lock_summaries().remove(&key);
+        if result.as_ref().is_ok_and(|o| *o == SendOutcome::Sent) {
+            let thread = request.reply_to.as_ref().map(|(id, _)| id.as_str());
+            self.changed_thread(account_id, thread.or(handle.thread_id.as_deref()));
         }
         result
     }
@@ -527,6 +558,7 @@ impl MailService {
         message: &compose::Outgoing,
         message_id: &str,
         previous: Option<SendState>,
+        handle: &mut drafts::Handle,
     ) -> Result<SendOutcome, AppError> {
         // After an unclear attempt, look before sending again.
         if previous == Some(SendState::Unknown)
@@ -534,58 +566,81 @@ impl MailService {
         {
             return Ok(SendOutcome::Sent);
         }
+        let ours = handle.account_id == Some(account_id);
         let (thread_id, threading) = match &request.reply_to {
+            _ if ours && handle.thread_id.is_some() => {
+                (handle.thread_id.clone(), handle.threading.clone())
+            }
             Some((thread_id, original)) => {
                 let original = self.message(account_id, thread_id, original).await?;
-                (Some(thread_id.as_str()), compose::threading(&original))
+                (Some(thread_id.clone()), compose::threading(&original))
             }
+            None if ours => (None, handle.threading.clone()),
             None => (None, compose::Threading::default()),
         };
+        let thread_id = thread_id.as_deref();
+        let draft_id = handle.draft_id.clone().filter(|_| ours);
         let raw = URL_SAFE_NO_PAD.encode(compose::mime(message, message_id, &threading));
         self.pacer
             .spend(account_id, cost::SEND, Priority::Now)
             .await;
-        let mut token = self.accounts.access_token(account_id).await?;
-        let mut refreshed = false;
-        loop {
-            match self.gmail.send_message(&token, &raw, thread_id).await {
-                Ok(()) => return Ok(SendOutcome::Sent),
-                // Rejected before anything was accepted, so safe to repeat.
-                Err(SendFailure::NotSent(AppError::AuthRequired)) if !refreshed => {
-                    token = self.accounts.refresh_access_token(account_id).await?;
-                    refreshed = true;
+        let sent = self
+            .once(account_id, |token| {
+                let (gmail, raw, draft) = (self.gmail.clone(), raw.clone(), draft_id.clone());
+                async move {
+                    match draft {
+                        // Gmail removes the draft as it sends it.
+                        Some(id) => gmail.send_draft(&token, &id, &raw, thread_id).await,
+                        None => gmail.send_message(&token, &raw, thread_id).await,
+                    }
                 }
-                Err(SendFailure::NotSent(e)) => return Err(e),
-                Err(SendFailure::Unknown) => {
-                    let found = self.was_delivered(account_id, message_id).await;
-                    return Ok(if found.unwrap_or(false) {
-                        SendOutcome::Sent
-                    } else {
-                        SendOutcome::Unknown
-                    });
+            })
+            .await;
+        match sent {
+            Ok(()) => Ok(SendOutcome::Sent),
+            // Sent or deleted elsewhere. Nothing goes out without the user
+            // asking again.
+            Err(SendFailure::NotSent(AppError::DraftGone)) => {
+                handle.draft_id = None;
+                if self.was_delivered(account_id, message_id).await? {
+                    Ok(SendOutcome::Sent)
+                } else {
+                    Err(AppError::DraftGone)
                 }
+            }
+            Err(SendFailure::NotSent(e)) => Err(e),
+            Err(SendFailure::Unknown) => {
+                let found = self.was_delivered(account_id, message_id).await;
+                Ok(if found.unwrap_or(false) {
+                    SendOutcome::Sent
+                } else {
+                    SendOutcome::Unknown
+                })
             }
         }
     }
 
-    /// Whether Gmail already holds a message with this identifier.
+    /// Whether Sent holds this message. Drafts carry the same identifier.
     async fn was_delivered(&self, account_id: i64, message_id: &str) -> Result<bool, AppError> {
         self.pacer
             .spend(account_id, cost::LIST_THREADS, Priority::Now)
             .await;
-        let query = ListQuery {
-            search: Some(format!("rfc822msgid:{message_id}")),
-            include_spam_trash: true,
-            max_results: 1,
-            ..ListQuery::default()
+        let search = format!("rfc822msgid:{message_id} in:sent");
+        self.with_token(account_id, |token| {
+            let (gmail, search) = (self.gmail.clone(), search.clone());
+            async move { gmail.has_message(&token, &search).await }
+        })
+        .await
+    }
+
+    /// Forgets what is cached about a conversation that now differs.
+    fn changed_thread(&self, account_id: i64, thread_id: Option<&str>) {
+        let Some(thread_id) = thread_id else {
+            return;
         };
-        let found = self
-            .with_token(account_id, |token| {
-                let (gmail, query) = (self.gmail.clone(), query.clone());
-                async move { gmail.list_threads(&token, &query).await }
-            })
-            .await?;
-        Ok(!found.threads.is_empty())
+        let key = (account_id, thread_id.to_owned());
+        self.lock_cache().retain(|(k, _)| *k != key);
+        self.lock_summaries().remove(&key);
     }
 
     /// The account to send from, which must be signed in.
@@ -884,6 +939,9 @@ impl MailService {
 
     /// Drops everything held for a removed account.
     pub fn forget(&self, account_id: i64) {
+        if let Some(store) = &self.recovery {
+            store.forget(account_id);
+        }
         self.lock_cache().retain(|((id, _), _)| *id != account_id);
         self.lock_summaries().retain(|(id, _), _| *id != account_id);
     }
@@ -1060,6 +1118,7 @@ fn view(
                 html: body.html,
                 blocked_remote_images: body.blocked_remote_images,
                 images_allowed: allow,
+                draft: has_label(m, "DRAFT"),
                 attachments: content.attachments,
             }
         })

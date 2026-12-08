@@ -7,14 +7,19 @@ import { Button } from "../ui/Button";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { canFold, changed, toggleHistory } from "./draft";
 import type { Draft } from "./draft";
+import type { SaveStatus } from "./useDraftSaving";
 
 interface ComposeWindowProps {
   draft: Draft;
   /** Accounts that can send. */
   senders: readonly AccountSummary[];
   sendBlocked: boolean;
+  saveStatus: SaveStatus;
+  /** Why the draft could not be thrown away. */
+  error: string | null;
   onChange: (draft: Draft) => void;
   onSend: (draft: Draft) => void;
+  onClose: () => void;
   onDiscard: () => void;
 }
 
@@ -23,8 +28,11 @@ export function ComposeWindow({
   draft,
   senders,
   sendBlocked,
+  saveStatus,
+  error,
   onChange,
   onSend,
+  onClose,
   onDiscard,
 }: ComposeWindowProps) {
   const [copies, setCopies] = useState(draft.cc !== "" || draft.bcc !== "");
@@ -36,7 +44,7 @@ export function ComposeWindow({
   const ready = addressed && sender !== undefined && !sendBlocked;
 
   // Where the writing starts: the recipients, or above the quoted message.
-  const replying = useRef(draft.kind === "reply");
+  const replying = useRef(draft.kind === "reply" || (draft.kind !== "new" && draft.to !== ""));
   useEffect(() => {
     if (replying.current) {
       body.current?.focus();
@@ -68,12 +76,12 @@ export function ComposeWindow({
     </label>
   );
 
-  const title =
-    draft.kind === "reply"
-      ? strings.compose.reply
-      : draft.kind === "forward"
-        ? strings.compose.forward
-        : strings.compose.newMessage;
+  const title = {
+    new: strings.compose.newMessage,
+    reply: strings.compose.reply,
+    forward: strings.compose.forward,
+    draft: strings.compose.draft,
+  }[draft.kind];
 
   return (
     <div className="rl-compose" role="dialog" aria-label={title} onKeyDown={onKeyDown}>
@@ -81,6 +89,13 @@ export function ComposeWindow({
 
       {draft.mayHaveSent ? <Banner tone="warning">{strings.compose.mayHaveSent}</Banner> : null}
       {sender ? null : <Banner tone="error">{strings.compose.senderUnavailable}</Banner>}
+      {draft.recovered ? <Banner>{strings.compose.recovered}</Banner> : null}
+      {draft.formatted ? <Banner tone="warning">{strings.compose.formattingLost}</Banner> : null}
+      {saveStatus === "local" ? (
+        <Banner tone="warning">{strings.compose.savedLocally}</Banner>
+      ) : null}
+      {saveStatus === "failed" ? <Banner tone="error">{strings.compose.notSaved}</Banner> : null}
+      {error ? <Banner tone="error">{error}</Banner> : null}
 
       {/* The sending account is always named. A reply keeps the conversation's own. */}
       <label className="rl-compose__field">
@@ -145,14 +160,21 @@ export function ComposeWindow({
 
       <p className="rl-body-sm rl-muted rl-compose__note">
         {draft.kind === "forward" ? `${strings.compose.noAttachments} ` : ""}
-        {strings.compose.notSaved}
+        {saveStatus === "saving" ? strings.compose.saving : ""}
+        {saveStatus === "gmail" ? strings.compose.saved : ""}
       </p>
 
       <div className="rl-compose__actions">
         <Button variant="primary" disabled={!ready} onClick={() => onSend(draft)}>
           {strings.compose.send}
         </Button>
-        <Button variant="ghost" onClick={() => (draft.edited ? setAsking(true) : onDiscard())}>
+        <Button variant="ghost" onClick={onClose}>
+          {strings.compose.close}
+        </Button>
+        <Button
+          variant="ghost"
+          onClick={() => (draft.edited || draft.kind === "draft" ? setAsking(true) : onDiscard())}
+        >
           {strings.compose.discard}
         </Button>
       </div>
@@ -164,7 +186,10 @@ export function ComposeWindow({
         description={strings.compose.discardBody}
         confirmLabel={strings.compose.discard}
         onCancel={() => setAsking(false)}
-        onConfirm={onDiscard}
+        onConfirm={() => {
+          setAsking(false);
+          onDiscard();
+        }}
       />
     </div>
   );

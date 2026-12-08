@@ -42,6 +42,7 @@ Some Gmail scopes, especially those allowing access to message content, may trig
 - Before caching sensitive message bodies, choose an encryption-at-rest solution and define key management.
 - Do not hardcode encryption keys.
 - Do not claim local cache is encrypted until the implementation and tests prove it.
+- The one thing from mail written to disk (M4b) is a message Gmail Drafts could not take. It is encrypted with Windows data protection (DPAPI) under the app data `drafts/` folder and deleted once Gmail has it, or on send, discard or account removal. This does not protect against software running as the same Windows user.
 - Provide a clear cache deletion flow.
 - Keep per-account cache ownership explicit.
 - Ensure removing an account cannot accidentally delete another account's cache.

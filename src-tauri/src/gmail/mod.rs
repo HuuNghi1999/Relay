@@ -6,12 +6,12 @@ pub mod model;
 use std::time::Duration;
 
 use reqwest::header::CONTENT_LENGTH;
-use reqwest::{StatusCode, Url};
+use reqwest::{Method, StatusCode, Url};
 use serde::de::{DeserializeOwned, IgnoredAny};
 
 use crate::error::AppError;
 use crate::secrets::Secret;
-use model::{Label, LabelList, Thread, ThreadList};
+use model::{Draft, DraftList, DraftRef, Label, LabelList, MessageList, Thread, ThreadList};
 
 const BASE_URL: &str = "https://gmail.googleapis.com/gmail/v1/users/me/";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
@@ -188,8 +188,8 @@ impl GmailClient {
         Ok(())
     }
 
-    /// Sends a message, **once**. Unlike every other call it is never retried
-    /// here: repeating it could deliver the mail twice.
+    /// Sends a message, **once**. Like the draft writes below it is never
+    /// retried here: repeating it could deliver the mail twice.
     pub async fn send_message(
         &self,
         token: &Secret,
@@ -199,15 +199,132 @@ impl GmailClient {
         let url = self
             .url(&["messages", "send"])
             .map_err(SendFailure::NotSent)?;
-        let mut body = serde_json::json!({ "raw": raw });
-        if let Some(thread) = thread_id {
-            body["threadId"] = thread.into();
-        }
+        let body = raw_message(raw, thread_id);
+        self.submit(Method::POST, url, token, &body)
+            .await
+            // Without a draft, "not found" is an ordinary refusal.
+            .map_err(|failure| match failure {
+                SendFailure::NotSent(AppError::DraftGone) => {
+                    SendFailure::NotSent(AppError::SendRejected)
+                }
+                other => other,
+            })?;
+        Ok(())
+    }
+
+    /// Creates a draft and returns its id.
+    pub async fn create_draft(
+        &self,
+        token: &Secret,
+        raw: &str,
+        thread_id: Option<&str>,
+    ) -> Result<String, SendFailure> {
+        let url = self.url(&["drafts"]).map_err(SendFailure::NotSent)?;
+        let body = serde_json::json!({ "message": raw_message(raw, thread_id) });
+        let response = self.submit(Method::POST, url, token, &body).await?;
+        serde_json::from_slice::<DraftRef>(&response)
+            .ok()
+            .map(|d| d.id)
+            .filter(|id| !id.is_empty())
+            .ok_or(SendFailure::Unknown)
+    }
+
+    pub async fn update_draft(
+        &self,
+        token: &Secret,
+        id: &str,
+        raw: &str,
+        thread_id: Option<&str>,
+    ) -> Result<(), SendFailure> {
+        let url = self.url(&["drafts", id]).map_err(SendFailure::NotSent)?;
+        let body = serde_json::json!({ "message": raw_message(raw, thread_id) });
+        self.submit(Method::PUT, url, token, &body).await?;
+        Ok(())
+    }
+
+    /// Sends a draft with its latest content; Gmail removes the draft.
+    pub async fn send_draft(
+        &self,
+        token: &Secret,
+        id: &str,
+        raw: &str,
+        thread_id: Option<&str>,
+    ) -> Result<(), SendFailure> {
+        let url = self
+            .url(&["drafts", "send"])
+            .map_err(SendFailure::NotSent)?;
+        let body = serde_json::json!({ "id": id, "message": raw_message(raw, thread_id) });
+        self.submit(Method::POST, url, token, &body).await?;
+        Ok(())
+    }
+
+    /// Deletes a draft for good. One already gone counts as deleted.
+    pub async fn delete_draft(&self, token: &Secret, id: &str) -> Result<(), AppError> {
+        let url = self.url(&["drafts", id])?;
         let response = self
             .http
-            .post(url)
+            .delete(url)
             .bearer_auth(token.expose())
-            .json(&body)
+            .send()
+            .await
+            .map_err(|_| AppError::Network)?;
+        match response.status() {
+            s if s.is_success() || s == StatusCode::NOT_FOUND => Ok(()),
+            StatusCode::UNAUTHORIZED => Err(AppError::AuthRequired),
+            StatusCode::TOO_MANY_REQUESTS => Err(AppError::RateLimited),
+            s => Err(AppError::Google(format!("Gmail HTTP {}", s.as_u16()))),
+        }
+    }
+
+    pub async fn list_drafts(
+        &self,
+        token: &Secret,
+        search: Option<&str>,
+        page_token: Option<&str>,
+    ) -> Result<DraftList, AppError> {
+        let mut url = self.url(&["drafts"])?;
+        {
+            let mut query = url.query_pairs_mut();
+            query.append_pair("maxResults", "500");
+            if let Some(search) = search {
+                query.append_pair("q", search);
+            }
+            if let Some(page) = page_token {
+                query.append_pair("pageToken", page);
+            }
+        }
+        self.get(url, token).await
+    }
+
+    pub async fn draft(&self, token: &Secret, id: &str) -> Result<Draft, AppError> {
+        let mut url = self.url(&["drafts", id])?;
+        url.query_pairs_mut().append_pair("format", "full");
+        self.get(url, token).await
+    }
+
+    /// Whether any message matches a Gmail search.
+    pub async fn has_message(&self, token: &Secret, search: &str) -> Result<bool, AppError> {
+        let mut url = self.url(&["messages"])?;
+        url.query_pairs_mut()
+            .append_pair("q", search)
+            .append_pair("maxResults", "1");
+        let found: MessageList = self.get(url, token).await?;
+        Ok(!found.messages.is_empty())
+    }
+
+    /// One attempt at a write that must not be repeated blindly.
+    async fn submit(
+        &self,
+        method: Method,
+        url: Url,
+        token: &Secret,
+        body: &serde_json::Value,
+    ) -> Result<Vec<u8>, SendFailure> {
+        let response = self
+            .http
+            .request(method, url)
+            .bearer_auth(token.expose())
+            .json(body)
             .send()
             .await
             .map_err(|e| {
@@ -220,7 +337,11 @@ impl GmailClient {
             })?;
         let status = response.status();
         if status.is_success() {
-            return Ok(());
+            return match response.bytes().await {
+                Ok(bytes) => Ok(bytes.to_vec()),
+                // Accepted; only the answer was cut off.
+                Err(_) => Ok(Vec::new()),
+            };
         }
         let reason = error_reason(&response.bytes().await.unwrap_or_default());
         #[cfg(debug_assertions)]
@@ -232,6 +353,7 @@ impl GmailClient {
             );
         Err(match status {
             StatusCode::UNAUTHORIZED => SendFailure::NotSent(AppError::AuthRequired),
+            StatusCode::NOT_FOUND => SendFailure::NotSent(AppError::DraftGone),
             _ if limited => SendFailure::NotSent(AppError::RateLimited),
             s if s.is_client_error() => SendFailure::NotSent(AppError::SendRejected),
             _ => SendFailure::Unknown,
@@ -326,6 +448,14 @@ impl GmailClient {
             });
         }
     }
+}
+
+fn raw_message(raw: &str, thread_id: Option<&str>) -> serde_json::Value {
+    let mut message = serde_json::json!({ "raw": raw });
+    if let Some(thread) = thread_id {
+        message["threadId"] = thread.into();
+    }
+    message
 }
 
 /// The short machine code in a Google error body, such as "rateLimitExceeded".

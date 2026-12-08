@@ -5,6 +5,7 @@ import {
   Inbox,
   Mail,
   Paperclip,
+  PencilLine,
   Reply,
   ReplyAll,
   ShieldAlert,
@@ -72,7 +73,7 @@ export function ThreadReader({
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const markedRead = useRef(false);
-  const { answer } = useCompose();
+  const { answer, editDraft } = useCompose();
   const acted = useRef(onActed);
   useEffect(() => {
     acted.current = onActed;
@@ -122,16 +123,22 @@ export function ThreadReader({
     }
   }
 
-  /** Answers the newest message, always from the account that holds it. */
-  async function write(mode: ComposeMode, thread: MailThread) {
-    const last = thread.messages[thread.messages.length - 1];
-    if (!last) return;
+  async function compose(start: () => Promise<void>) {
     setActionError(null);
     try {
-      await answer(mode, { accountId, threadId, messageId: last.id });
+      await start();
     } catch (e) {
       setActionError(e instanceof Error ? e.message : strings.compose.startFailed);
     }
+  }
+
+  /** The newest message that was actually sent: a draft is not answered. */
+  const answerable = (thread: MailThread) => [...thread.messages].reverse().find((m) => !m.draft);
+
+  /** Answers it, always from the account that holds the conversation. */
+  async function write(mode: ComposeMode, thread: MailThread) {
+    const last = answerable(thread);
+    if (last) await compose(() => answer(mode, { accountId, threadId, messageId: last.id }));
   }
 
   function toolbar(thread: MailThread) {
@@ -254,6 +261,20 @@ export function ThreadReader({
                     {strings.mail.imagesBlocked(m.blockedRemoteImages)}
                   </Banner>
                 ) : null}
+                {m.draft && !m.spam ? (
+                  <Banner
+                    action={
+                      <Button
+                        icon={<PencilLine size={16} />}
+                        onClick={() => void compose(() => editDraft(accountId, m.id))}
+                      >
+                        {strings.compose.editDraft}
+                      </Button>
+                    }
+                  >
+                    {strings.compose.draft}
+                  </Banner>
+                ) : null}
                 <MessageFrame
                   html={m.html}
                   allowRemoteImages={!m.spam && m.imagesAllowed}
@@ -274,7 +295,7 @@ export function ThreadReader({
               </section>
             );
           })}
-          {state.thread.spam ? null : (
+          {state.thread.spam || !answerable(state.thread) ? null : (
             <div className="rl-reader__actions">
               {(
                 [

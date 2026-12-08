@@ -14,4 +14,4 @@ html: string, blockedRemoteImages: number,
 /**
  * HTTPS images may load in this message: asked for, or the setting is on.
  */
-imagesAllowed: boolean, attachments: Array<MailAttachment>, };
+imagesAllowed: boolean, draft: boolean, attachments: Array<MailAttachment>, };

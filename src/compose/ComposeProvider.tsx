@@ -3,13 +3,20 @@ import type { ReactNode } from "react";
 import { useAccounts } from "../accounts/AccountsProvider";
 import { strings } from "../i18n/strings";
 import { IpcError } from "../ipc/client";
-import { mailComposePrefill, mailSend } from "../ipc/mail";
+import {
+  mailComposePrefill,
+  mailDraftDiscard,
+  mailDraftOpen,
+  mailDraftRecover,
+  mailSend,
+} from "../ipc/mail";
 import type { ComposeMode } from "../ipc/mail";
 import { useInboxSettings } from "../settings/InboxSettingsProvider";
 import { ComposeWindow } from "./ComposeWindow";
-import { emptyDraft, fullBody } from "./draft";
+import { emptyDraft, outgoing } from "./draft";
 import type { Draft, Outbox } from "./draft";
 import { OutboxBar } from "./OutboxBar";
+import { useDraftSaving } from "./useDraftSaving";
 
 interface ComposeValue {
   /** False while no account can send, or another message still needs attention. */
@@ -22,6 +29,8 @@ interface ComposeValue {
     mode: ComposeMode,
     original: { accountId: number; threadId: string; messageId: string },
   ) => Promise<void>;
+  /** Continues a Gmail draft. Rejects if it cannot be edited here. */
+  editDraft: (accountId: number, messageId: string) => Promise<void>;
 }
 
 const Context = createContext<ComposeValue | null>(null);
@@ -44,6 +53,27 @@ export function ComposeProvider({
   const { undoSendSeconds } = useInboxSettings();
   const [editing, setEditing] = useState<Draft | null>(null);
   const [outbox, setOutbox] = useState<Outbox | null>(null);
+  const { status: saveStatus, save } = useDraftSaving(editing);
+  const [closing, setClosing] = useState(false);
+  const [discardError, setDiscardError] = useState<string | null>(null);
+
+  // A message Gmail never received comes back where it was left.
+  useEffect(() => {
+    mailDraftRecover()
+      .then((found) => {
+        if (!found) return;
+        const { accountId, message } = found;
+        const draft: Draft = {
+          ...emptyDraft(accountId),
+          ...message,
+          edited: true,
+          recovered: true,
+        };
+        setEditing((current) => current ?? draft);
+      })
+      // The copy stays on disk for the next start.
+      .catch(() => undefined);
+  }, []);
 
   const senders = accounts.filter((a) => a.status === "active");
   const from =
@@ -87,19 +117,20 @@ export function ComposeProvider({
     [editing, held],
   );
 
+  const editDraft = useCallback<ComposeValue["editDraft"]>(
+    async (accountId, messageId) => {
+      if (editing !== null || held) throw new Error(strings.compose.finishFirst);
+      const start = emptyDraft(accountId);
+      const found = await mailDraftOpen(accountId, messageId, start.draftKey);
+      setEditing((current) => current ?? { ...start, ...found, kind: "draft" });
+    },
+    [editing, held],
+  );
+
   const deliver = useCallback(async (draft: Draft) => {
     setOutbox({ status: "sending", draft });
     try {
-      const { clientId, to, cc, bcc, subject, replyTo } = draft;
-      const result = await mailSend(draft.accountId, {
-        clientId,
-        to,
-        cc,
-        bcc,
-        subject,
-        body: fullBody(draft),
-        replyTo,
-      });
+      const result = await mailSend(draft.accountId, outgoing(draft));
       // "Sent" only ever follows Gmail's own confirmation.
       setOutbox(
         result === "sent"
@@ -116,9 +147,36 @@ export function ComposeProvider({
     setEditing(null);
     if (undoSendSeconds === 0) void deliver(draft);
     else {
+      // So that quitting during the delay leaves it in Drafts.
+      if (draft.edited) void save(draft);
       const delaySeconds = undoSendSeconds;
       setOutbox({ status: "waiting", draft, secondsLeft: delaySeconds, delaySeconds });
     }
+  }
+
+  /** Closes the window once Gmail has the draft; otherwise it stays open. */
+  async function close() {
+    if (!editing) return;
+    if (!editing.edited) return setEditing(null);
+    setClosing(true);
+    const status = await save(editing);
+    setClosing(false);
+    if (status === "gmail") setEditing(null);
+  }
+
+  async function discard() {
+    if (!editing) return;
+    setDiscardError(null);
+    // An untouched new message was never saved anywhere.
+    if (editing.edited || editing.kind === "draft") {
+      try {
+        await mailDraftDiscard(editing.draftKey);
+      } catch (e) {
+        setDiscardError(e instanceof IpcError ? e.message : strings.compose.discardFailed);
+        return;
+      }
+    }
+    setEditing(null);
   }
 
   /** Back into the compose window: Undo, or fixing a message that failed. */
@@ -154,8 +212,8 @@ export function ComposeProvider({
   }, [canCompose, compose]);
 
   const value = useMemo(
-    () => ({ canCompose, blockedReason, compose, answer }),
-    [canCompose, blockedReason, compose, answer],
+    () => ({ canCompose, blockedReason, compose, answer, editDraft }),
+    [canCompose, blockedReason, compose, answer, editDraft],
   );
 
   return (
@@ -165,10 +223,13 @@ export function ComposeProvider({
         <ComposeWindow
           draft={editing}
           senders={senders}
-          sendBlocked={held}
+          sendBlocked={held || closing}
+          saveStatus={saveStatus}
+          error={discardError}
           onChange={setEditing}
           onSend={send}
-          onDiscard={() => setEditing(null)}
+          onClose={() => void close()}
+          onDiscard={() => void discard()}
         />
       ) : null}
       {outbox ? (

@@ -52,6 +52,8 @@ pub enum AppError {
     RateLimited,
     /// Gmail answered that it did not take the message.
     SendRejected,
+    /// The draft was sent or deleted somewhere else.
+    DraftGone,
     Cancelled,
     ConnectInProgress,
     SignInNotConfigured,
@@ -72,6 +74,7 @@ impl AppError {
             AppError::Google(_) => ErrorCode::GmailApi,
             AppError::RateLimited => ErrorCode::RateLimited,
             AppError::SendRejected => ErrorCode::SendFailed,
+            AppError::DraftGone => ErrorCode::DraftSaveFailed,
             AppError::Cancelled => ErrorCode::Cancelled,
             AppError::ConnectInProgress => ErrorCode::ConnectInProgress,
             AppError::SignInNotConfigured => ErrorCode::SignInNotConfigured,
@@ -94,6 +97,9 @@ impl AppError {
             AppError::RateLimited => "Gmail is limiting requests. Wait a moment, then try again.",
             AppError::SendRejected => {
                 "Gmail did not accept this message. Check the recipients, then try again."
+            }
+            AppError::DraftGone => {
+                "This draft is no longer in Gmail. Check Sent before sending again."
             }
             AppError::Cancelled => "Sign-in was cancelled.",
             AppError::ConnectInProgress => "Another sign-in is already in progress.",

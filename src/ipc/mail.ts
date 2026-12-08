@@ -1,5 +1,8 @@
 import { call } from "./client";
 import type { ComposeMode } from "./generated/ComposeMode";
+import type { DraftSaved } from "./generated/DraftSaved";
+import type { MailOpenedDraft } from "./generated/MailOpenedDraft";
+import type { MailRecoveredDraft } from "./generated/MailRecoveredDraft";
 import type { InboxCategory } from "./generated/InboxCategory";
 import type { MailOutgoing } from "./generated/MailOutgoing";
 import type { MailPrefill } from "./generated/MailPrefill";
@@ -17,6 +20,9 @@ import type { ThreadAction } from "./generated/ThreadAction";
 
 export type {
   ComposeMode,
+  DraftSaved,
+  MailOpenedDraft,
+  MailRecoveredDraft,
   MailOutgoing,
   MailPrefill,
   MailReplyRef,
@@ -76,5 +82,16 @@ export const mailComposePrefill = (
 
 export const mailSend = (accountId: number, message: MailOutgoing) =>
   call<SendResult>("mail_send", { accountId, message });
+
+export const mailDraftSave = (accountId: number, message: MailOutgoing) =>
+  call<DraftSaved>("mail_draft_save", { accountId, message });
+
+export const mailDraftDiscard = (draftKey: string) =>
+  call<null>("mail_draft_discard", { draftKey });
+
+export const mailDraftOpen = (accountId: number, messageId: string, draftKey: string) =>
+  call<MailOpenedDraft>("mail_draft_open", { accountId, messageId, draftKey });
+
+export const mailDraftRecover = () => call<MailRecoveredDraft | null>("mail_draft_recover");
 
 export const mailOpenLink = (url: string) => call<null>("mail_open_link", { url });
