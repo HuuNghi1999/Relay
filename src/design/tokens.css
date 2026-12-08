@@ -39,6 +39,22 @@
   --rl-inverse-surface: #2e3039;
   --rl-inverse-on-surface: #f0f0fb;
   --rl-overlay-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+
+  /* Thread rows: unread and read differ by background, text and weight. */
+  --rl-row-unread-bg: #ffffff;
+  --rl-row-unread-text: #191b23;
+  --rl-row-unread-hover-bg: #faf8ff;
+  --rl-row-read-bg: #ededf9;
+  --rl-row-read-text: #434655;
+  --rl-row-read-hover-bg: #e7e7f3;
+
+  /* Account identity dots. Never the only cue: the address is always shown. */
+  --rl-account-1: #7c3aed;
+  --rl-account-2: #0e7490;
+  --rl-account-3: #be185d;
+  --rl-account-4: #7c4a33;
+  --rl-account-5: #475569;
+  --rl-account-6: #5f6b12;
 }
 
 [data-theme="dark"] {
@@ -75,6 +91,20 @@
   --rl-inverse-surface: #e1e2ed;
   --rl-inverse-on-surface: #2e3039;
   --rl-overlay-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+
+  --rl-row-unread-bg: #1d1f27;
+  --rl-row-unread-text: #e1e2ed;
+  --rl-row-unread-hover-bg: #282a32;
+  --rl-row-read-bg: #0c0e16;
+  --rl-row-read-text: #8d90a0;
+  --rl-row-read-hover-bg: #15171f;
+
+  --rl-account-1: #c4b5fd;
+  --rl-account-2: #67e8f9;
+  --rl-account-3: #f9a8d4;
+  --rl-account-4: #d7b49e;
+  --rl-account-5: #cbd5e1;
+  --rl-account-6: #d9e27a;
 }
 
 /*

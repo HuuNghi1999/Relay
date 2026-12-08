@@ -10,6 +10,9 @@ Delivered in two stages. **M3a (read)** is described here; **M3b (actions)** is 
   the others stay visible. 25 conversations per account per page, "Load more".
 - Reader with sender address always visible, recipients, date, attachment names (no download yet).
 - Refresh on launch, on mailbox/account change, and by button. No background fetching.
+- Unread rows differ from read rows by background, text strength, weight and a dot. Each account has a colour
+  dot beside its address (list, account switcher, reader, Settings → Accounts). Values are in
+  `src/design/tokens.css`.
 - **Nothing from mail is written to disk.** Up to 50 opened conversations are kept in memory.
 
 ## Safety of message content

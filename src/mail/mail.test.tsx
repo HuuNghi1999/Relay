@@ -30,6 +30,7 @@ vi.mock("../ipc/windowControls", () => ({
 }));
 
 import { AccountsProvider } from "../accounts/AccountsProvider";
+import { accountColorSlot } from "../accounts/color";
 import App from "../App";
 import * as accountsIpc from "../ipc/accounts";
 import { IpcError } from "../ipc/client";
@@ -103,6 +104,36 @@ describe("thread list", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: /^Inbox/ })).toHaveTextContent("7"),
     );
+  });
+
+  it("marks unread rows and gives each account its own colour next to the address", async () => {
+    renderApp();
+    const unread = await screen.findByRole("button", { name: /Subject a/ });
+    const read = screen.getByRole("button", { name: /Subject b/ });
+    expect(unread).toHaveClass("rl-thread--unread");
+    expect(read).not.toHaveClass("rl-thread--unread");
+    expect(read).not.toHaveTextContent("Unread");
+    expect(unread.querySelector(".rl-account-dot")).toHaveClass("rl-account-dot--1");
+    expect(read.querySelector(".rl-account-dot")).toHaveClass("rl-account-dot--2");
+    expect(within(read).getByTitle("user2@example.test")).toHaveTextContent("user2@example.test");
+  });
+
+  it("keeps the account colour in the switcher and the reader", async () => {
+    vi.mocked(mailIpc.mailThreadGet).mockResolvedValue({
+      accountId: 2,
+      id: "b",
+      subject: "Subject b",
+      messages: [],
+    });
+    renderApp();
+    await userEvent.click(await screen.findByRole("button", { name: /Subject b/ }));
+    const label = await within(screen.getByRole("article")).findByText("user2@example.test");
+    expect(label.querySelector(".rl-account-dot")).toHaveClass("rl-account-dot--2");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Switch Gmail account: All Inboxes" }),
+    );
+    const option = screen.getByRole("menuitemradio", { name: "user2@example.test" });
+    expect(option.querySelector(".rl-account-dot")).toHaveClass("rl-account-dot--2");
   });
 
   it("reloads for the chosen mailbox and on refresh", async () => {
@@ -236,6 +267,12 @@ describe("reading", () => {
 });
 
 describe("helpers", () => {
+  it("assigns a stable colour slot that wraps after the last colour", () => {
+    expect([1, 2, 3, 4, 5, 6].map(accountColorSlot)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(accountColorSlot(7)).toBe(1);
+    expect(accountColorSlot(14)).toBe(2);
+  });
+
   it("builds a locked-down frame document", () => {
     const blocked = frameDocument("<p>x</p>", false);
     expect(blocked).toContain("default-src 'none'");

@@ -2,6 +2,7 @@ import { ChevronsUpDown, Plus, Users } from "lucide-react";
 import { useState } from "react";
 import { strings } from "../i18n/strings";
 import { Avatar } from "../ui/Avatar";
+import { AccountDot } from "./AccountDot";
 import { useAccounts } from "./AccountsProvider";
 import type { Selection } from "./selection";
 
@@ -56,6 +57,7 @@ export function AccountSwitcher({ selection, onSelect }: AccountSwitcherProps) {
               className="rl-navitem"
               onClick={() => choose(a.id)}
             >
+              <AccountDot accountId={a.id} />
               <span className="rl-navitem__label">{a.email}</span>
               {a.status === "auth_required" ? (
                 <span className="rl-label-md rl-warning">{strings.accounts.reconnect}</span>
@@ -92,7 +94,9 @@ export function AccountSwitcher({ selection, onSelect }: AccountSwitcherProps) {
           <Avatar name={current ? (current.displayName ?? current.email) : "?"} />
         )}
         <span className="rl-account__text">
-          <span className="rl-account__line rl-label-md">{label}</span>
+          <span className="rl-account__line rl-label-md">
+            {current ? <AccountDot accountId={current.id} /> : null} {label}
+          </span>
           {current === null && accounts.length > 0 ? (
             <span className="rl-account__line rl-body-sm rl-muted">
               {strings.nav.accountCount(accounts.length)}

@@ -1,5 +1,6 @@
 import { ArrowLeft, Paperclip } from "lucide-react";
 import { useEffect, useState } from "react";
+import { AccountDot } from "../accounts/AccountDot";
 import { strings } from "../i18n/strings";
 import { IpcError } from "../ipc/client";
 import { mailOpenLink, mailThreadGet } from "../ipc/mail";
@@ -63,7 +64,10 @@ export function ThreadReader({ accountId, accountEmail, threadId, onBack }: Thre
         <Button variant="ghost" icon={<ArrowLeft size={16} />} onClick={onBack}>
           {strings.mail.back}
         </Button>
-        <span className="rl-body-sm rl-muted">{accountEmail}</span>
+        <span className="rl-account-label rl-body-sm rl-muted">
+          <AccountDot accountId={accountId} />
+          {accountEmail}
+        </span>
       </div>
 
       {linkError ? <Banner tone="error">{linkError}</Banner> : null}

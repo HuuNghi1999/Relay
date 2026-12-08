@@ -1,4 +1,5 @@
 import { Star } from "lucide-react";
+import { AccountDot } from "../accounts/AccountDot";
 import type { AccountSummary } from "../ipc/accounts";
 import { strings } from "../i18n/strings";
 import type { MailThreadSummary } from "../ipc/mail";
@@ -41,7 +42,12 @@ export function ThreadList({ threads, accounts, showAccount, onOpen }: ThreadLis
                 {t.messageCount > 1 ? <span className="rl-muted"> {t.messageCount}</span> : null}
               </span>
               <span className="rl-thread__text">
-                {showAccount && account ? <span className="rl-chip">{account.email}</span> : null}
+                {showAccount && account ? (
+                  <span className="rl-chip rl-chip--account" title={account.email}>
+                    <AccountDot accountId={account.id} />
+                    <span className="rl-chip__text">{account.email}</span>
+                  </span>
+                ) : null}
                 <span className="rl-thread__subject">{t.subject || strings.mail.noSubject}</span>
                 <span className="rl-muted"> — {t.snippet}</span>
               </span>

@@ -357,17 +357,33 @@
   align-items: center;
   gap: var(--rl-gutter-sm);
   width: 100%;
-  min-height: 40px;
-  padding: var(--rl-gutter-xs) var(--rl-gutter-md);
+  min-height: 42px;
+  padding: var(--rl-gutter-2xs) var(--rl-gutter-md);
   border: 0;
   border-bottom: 1px solid var(--rl-outline-variant);
-  background: transparent;
-  color: var(--rl-on-surface);
+  background: var(--rl-row-read-bg);
+  color: var(--rl-row-read-text);
   text-align: left;
   cursor: pointer;
 }
+.rl-thread--unread {
+  background: var(--rl-row-unread-bg);
+  color: var(--rl-row-unread-text);
+}
 .rl-thread:hover {
-  background: var(--rl-surface-container-low);
+  background: var(--rl-row-read-hover-bg);
+  box-shadow: inset 0 0 0 1px var(--rl-outline);
+}
+.rl-thread--unread:hover {
+  background: var(--rl-row-unread-hover-bg);
+}
+.rl-thread:focus-visible {
+  outline: 2px solid var(--rl-primary);
+  outline-offset: -2px;
+}
+/* Secondary text follows the row, so read rows stay uniformly quieter. */
+.rl-thread .rl-muted {
+  color: inherit;
 }
 .rl-thread__marks {
   display: flex;
@@ -379,7 +395,7 @@
   fill: var(--rl-star);
 }
 .rl-star--off {
-  color: var(--rl-outline-variant);
+  color: var(--rl-outline);
   fill: none;
 }
 .rl-thread__dot {
@@ -392,16 +408,13 @@
 }
 .rl-thread--unread .rl-thread__sender,
 .rl-thread--unread .rl-thread__subject {
-  font-weight: 700;
+  font-weight: 500;
 }
 .rl-thread__sender,
 .rl-thread__text {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.rl-thread__date {
-  color: var(--rl-on-surface-variant);
 }
 .rl-chip {
   display: inline-flex;
@@ -413,6 +426,62 @@
   border-radius: var(--rl-radius-sm);
   background: var(--rl-surface-container-low);
   font: 500 11px/18px var(--rl-font-body);
+}
+.rl-chip--account {
+  max-width: 200px;
+  vertical-align: middle;
+  color: var(--rl-on-surface-variant);
+}
+.rl-chip__text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rl-account-dot {
+  display: inline-block;
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--rl-radius-full);
+}
+.rl-account-dot--1 {
+  background: var(--rl-account-1);
+}
+.rl-account-dot--2 {
+  background: var(--rl-account-2);
+}
+.rl-account-dot--3 {
+  background: var(--rl-account-3);
+}
+.rl-account-dot--4 {
+  background: var(--rl-account-4);
+}
+.rl-account-dot--5 {
+  background: var(--rl-account-5);
+}
+.rl-account-dot--6 {
+  background: var(--rl-account-6);
+}
+.rl-account-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--rl-gutter-2xs);
+  min-width: 0;
+}
+.rl-switcher__menu .rl-navitem {
+  gap: var(--rl-gutter-xs);
+}
+
+/* Narrower windows give the subject more room. */
+@media (max-width: 1099px) {
+  .rl-thread {
+    grid-template-columns: 44px 120px 1fr auto;
+    gap: var(--rl-gutter-xs);
+    padding-inline: var(--rl-gutter-sm);
+  }
+  .rl-chip--account {
+    max-width: 96px;
+  }
 }
 .rl-more {
   display: flex;

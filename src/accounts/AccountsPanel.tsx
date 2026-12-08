@@ -8,6 +8,7 @@ import { Button } from "../ui/Button";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { EmptyState, ErrorState, LoadingState } from "../ui/StateView";
 import { StatusPill } from "../ui/StatusPill";
+import { AccountDot } from "./AccountDot";
 import { useAccounts } from "./AccountsProvider";
 
 /** Settings → Accounts. */
@@ -86,7 +87,10 @@ export function AccountsPanel() {
                   {account.isDefaultSender ? (
                     <span className="rl-label-md rl-muted">{strings.accounts.defaultSender}</span>
                   ) : null}
-                  <span className="rl-body-sm rl-muted">{account.email}</span>
+                  <span className="rl-account-label rl-body-sm rl-muted">
+                    <AccountDot accountId={account.id} />
+                    {account.email}
+                  </span>
                   <label className="rl-body-sm">
                     <input
                       type="checkbox"
