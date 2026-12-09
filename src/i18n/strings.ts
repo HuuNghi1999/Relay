@@ -221,9 +221,24 @@ export const strings = {
     delay: (seconds: number) => (seconds === 0 ? "Off" : `${seconds} seconds`),
     saveFailed: "Could not save your sending choice. Try again.",
   },
+  attachmentSettings: {
+    afterSaving: "After saving an attachment",
+    afterSavingHelp: "What Relay does once a file has been saved. Opening a file is not affected.",
+    show: {
+      label: "Show in folder",
+      help: "Opens the folder with the file selected, in Windows Explorer.",
+    },
+    folder: {
+      label: "Open folder",
+      help: "Only opens the folder, with the program Windows uses for folders.",
+    },
+    nothing: { label: "Do nothing", help: "Only says that the file was saved." },
+    saveFailed: "Could not save your choice. Try again.",
+  },
   settings: {
     title: "Settings",
     sending: "Sending",
+    attachments: "Attachments",
     nav: "Settings sections",
     appearance: "Appearance",
     inbox: "Inbox",

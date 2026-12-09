@@ -86,6 +86,15 @@ pub async fn settings_set_undo_send(
 }
 
 #[tauri::command]
+pub async fn settings_set_after_save(
+    app: AppHandle,
+    db: State<'_, Db>,
+    choice: settings::AfterSave,
+) -> Result<Settings, AppError> {
+    save(&app, &db, move |c| settings::save_after_save(c, choice)).await
+}
+
+#[tauri::command]
 pub async fn settings_set_load_remote_images(
     app: AppHandle,
     db: State<'_, Db>,

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { AccountsPanel } from "../accounts/AccountsPanel";
 import { strings } from "../i18n/strings";
 import type { Theme } from "../ipc/settings";
+import { AttachmentsPanel } from "../settings/AttachmentsPanel";
 import { InboxPanel } from "../settings/InboxPanel";
 import { SendingPanel } from "../settings/SendingPanel";
 import { useTheme } from "../theme/ThemeProvider";
@@ -13,7 +14,7 @@ const OPTIONS: ReadonlyArray<{ value: Theme; label: string; help: string }> = [
   { value: "system", ...strings.settings.system },
 ];
 
-const SECTIONS = ["appearance", "inbox", "sending", "accounts"] as const;
+const SECTIONS = ["appearance", "inbox", "sending", "attachments", "accounts"] as const;
 type Section = (typeof SECTIONS)[number];
 
 export function SettingsView() {
@@ -37,6 +38,7 @@ export function SettingsView() {
       {section === "appearance" ? <AppearancePanel /> : null}
       {section === "inbox" ? <InboxPanel /> : null}
       {section === "sending" ? <SendingPanel /> : null}
+      {section === "attachments" ? <AttachmentsPanel /> : null}
       {section === "accounts" ? <AccountsPanel /> : null}
     </div>
   );

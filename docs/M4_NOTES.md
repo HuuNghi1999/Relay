@@ -74,7 +74,7 @@ is not stored in the Gmail draft. If several messages are waiting on disk, they 
 - Attachments of spam cannot be saved ("Not spam" first), as decided for M4.
 - File names are untrusted: `mail/filename.rs` removes folders, control and direction-override characters, reserved Windows names and trailing dots, and shortens long names keeping the extension. The user can still type another name in the dialog.
 - Types that can run code (exe, scr, bat, js, ps1, docm, ...) ask for confirmation before the dialog opens.
-- After saving, Explorer opens with the file selected.
+- After saving, what happens is a setting (Settings, Attachments): show the file in its folder (default, Windows Explorer), only open the folder (with the program Windows uses for folders, for people who use another file manager; not verified with one), or do nothing. Opening a file is not affected.
 - Saved files get the `Zone.Identifier` stream (ZoneId=3, "from the internet"), so Windows warns before running them. Only works on NTFS; failure is ignored.
 - Limit: 50 MB per attachment; quota cost of 40 per download is assumed, like SEND and DRAFT.
 - Not done yet: attaching files when writing, forwarding original attachments, editing drafts that have attachments.

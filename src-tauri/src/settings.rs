@@ -11,6 +11,7 @@ const LAYOUT_KEY: &str = "inbox_layout";
 const HIDDEN_KEY: &str = "inbox_hidden_categories";
 const IMAGES_KEY: &str = "load_remote_images";
 const UNDO_KEY: &str = "undo_send_seconds";
+const AFTER_SAVE_KEY: &str = "after_save_attachment";
 /// The delays offered; 0 sends at once.
 pub const UNDO_SEND_CHOICES: [u32; 4] = [0, 5, 10, 30];
 
@@ -47,6 +48,37 @@ impl Theme {
             Theme::Light => Some(tauri::Theme::Light),
             Theme::Dark => Some(tauri::Theme::Dark),
             Theme::System => None,
+        }
+    }
+}
+
+/// What happens once an attachment has been saved.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum AfterSave {
+    /// Open the folder with the file selected (Windows Explorer).
+    Show,
+    /// Only open the folder, with whatever program handles folders.
+    Folder,
+    Nothing,
+}
+
+impl AfterSave {
+    fn as_str(self) -> &'static str {
+        match self {
+            AfterSave::Show => "show",
+            AfterSave::Folder => "folder",
+            AfterSave::Nothing => "nothing",
+        }
+    }
+
+    fn parse(value: &str) -> Option<Self> {
+        match value {
+            "show" => Some(AfterSave::Show),
+            "folder" => Some(AfterSave::Folder),
+            "nothing" => Some(AfterSave::Nothing),
+            _ => None,
         }
     }
 }
@@ -129,6 +161,7 @@ pub struct Settings {
     pub load_remote_images: bool,
     /// How long a message is held so that sending can be undone.
     pub undo_send_seconds: u32,
+    pub after_save: AfterSave,
 }
 
 impl Default for Settings {
@@ -139,6 +172,7 @@ impl Default for Settings {
             hidden_categories: Vec::new(),
             load_remote_images: false,
             undo_send_seconds: 10,
+            after_save: AfterSave::Show,
         }
     }
 }
@@ -185,12 +219,17 @@ pub fn load(conn: &Connection) -> Result<Settings, AppError> {
         .and_then(|v| v.parse().ok())
         .filter(|v| UNDO_SEND_CHOICES.contains(v))
         .unwrap_or(defaults.undo_send_seconds);
+    let after_save = read(conn, AFTER_SAVE_KEY)?
+        .as_deref()
+        .and_then(AfterSave::parse)
+        .unwrap_or(defaults.after_save);
     Ok(Settings {
         theme,
         inbox_layout,
         hidden_categories,
         load_remote_images,
         undo_send_seconds,
+        after_save,
     })
 }
 
@@ -212,6 +251,10 @@ pub fn save_hidden_categories(conn: &Connection, hidden: &[InboxCategory]) -> Re
 
 pub fn save_load_remote_images(conn: &Connection, load: bool) -> Result<(), AppError> {
     write(conn, IMAGES_KEY, if load { "true" } else { "false" })
+}
+
+pub fn save_after_save(conn: &Connection, choice: AfterSave) -> Result<(), AppError> {
+    write(conn, AFTER_SAVE_KEY, choice.as_str())
 }
 
 pub fn save_undo_send_seconds(conn: &Connection, seconds: u32) -> Result<(), AppError> {
@@ -288,6 +331,18 @@ mod tests {
         assert!(!load(&c).unwrap().load_remote_images);
         write(&c, IMAGES_KEY, "yes").unwrap();
         assert!(!load(&c).unwrap().load_remote_images);
+    }
+
+    #[test]
+    fn after_saving_defaults_to_showing_the_file_and_ignores_unknown_values() {
+        let c = conn();
+        assert_eq!(load(&c).unwrap().after_save, AfterSave::Show);
+        save_after_save(&c, AfterSave::Folder).unwrap();
+        assert_eq!(load(&c).unwrap().after_save, AfterSave::Folder);
+        save_after_save(&c, AfterSave::Nothing).unwrap();
+        assert_eq!(load(&c).unwrap().after_save, AfterSave::Nothing);
+        write(&c, AFTER_SAVE_KEY, "run-a-program").unwrap();
+        assert_eq!(load(&c).unwrap().after_save, AfterSave::Show);
     }
 
     #[test]

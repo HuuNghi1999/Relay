@@ -62,6 +62,7 @@ async function start(undoSendSeconds = 0) {
         hiddenCategories: [],
         loadRemoteImages: false,
         undoSendSeconds,
+        afterSave: "show",
       }}
     >
       <AccountsProvider>
@@ -433,6 +434,7 @@ describe("drafts", () => {
           hiddenCategories: [],
           loadRemoteImages: false,
           undoSendSeconds: 0,
+          afterSave: "show",
         }}
       >
         <AccountsProvider>

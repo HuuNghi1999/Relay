@@ -2,17 +2,18 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import type { ReactNode } from "react";
 import {
   onSettingsChanged,
+  settingsSetAfterSave,
   settingsSetHiddenCategories,
   settingsSetInboxLayout,
   settingsSetLoadRemoteImages,
   settingsSetUndoSend,
 } from "../ipc/settings";
-import type { InboxCategory, InboxLayout, Settings } from "../ipc/settings";
+import type { AfterSave, InboxCategory, InboxLayout, Settings } from "../ipc/settings";
 
 /** Mail preferences; the theme has its own provider. */
 type InboxSettings = Pick<
   Settings,
-  "inboxLayout" | "hiddenCategories" | "loadRemoteImages" | "undoSendSeconds"
+  "inboxLayout" | "hiddenCategories" | "loadRemoteImages" | "undoSendSeconds" | "afterSave"
 >;
 
 interface InboxSettingsValue extends InboxSettings {
@@ -21,6 +22,7 @@ interface InboxSettingsValue extends InboxSettings {
   setHidden: (hidden: InboxCategory[]) => Promise<void>;
   setLoadImages: (load: boolean) => Promise<void>;
   setUndoSend: (seconds: number) => Promise<void>;
+  setAfterSave: (choice: AfterSave) => Promise<void>;
 }
 
 const Context = createContext<InboxSettingsValue | null>(null);
@@ -64,18 +66,24 @@ export function InboxSettingsProvider({
     setSettings(await settingsSetUndoSend(seconds));
   }, []);
 
+  const setAfterSave = useCallback(async (choice: AfterSave) => {
+    setSettings(await settingsSetAfterSave(choice));
+  }, []);
+
   const value = useMemo(
     () => ({
       inboxLayout: settings.inboxLayout,
       hiddenCategories: settings.hiddenCategories,
       loadRemoteImages: settings.loadRemoteImages,
       undoSendSeconds: settings.undoSendSeconds,
+      afterSave: settings.afterSave,
       setLayout,
       setHidden,
       setLoadImages,
       setUndoSend,
+      setAfterSave,
     }),
-    [settings, setLayout, setHidden, setLoadImages, setUndoSend],
+    [settings, setLayout, setHidden, setLoadImages, setUndoSend, setAfterSave],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

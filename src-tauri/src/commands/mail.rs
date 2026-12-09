@@ -885,9 +885,12 @@ pub async fn mail_attachment_open(
 
 /// Saves one attachment where the user chooses, in a dialog opened from here.
 #[tauri::command]
+// One argument per thing the page names; Tauri injects the state arguments.
+#[allow(clippy::too_many_arguments)]
 pub async fn mail_attachment_save(
     app: AppHandle,
     service: Service<'_>,
+    db: State<'_, Db>,
     account_id: i64,
     thread_id: String,
     message_id: String,
@@ -937,8 +940,24 @@ pub async fn mail_attachment_save(
     .await
     .map_err(|_| AppError::Internal("save attachment".into()))?
     .map_err(|e| AppError::Storage(format!("attachment: {}", e.kind())))?;
-    // Shows the file in its folder. The save worked either way.
-    let _ = app.opener().reveal_item_in_dir(&path);
+    // What to show is the user's choice. The save worked either way.
+    let after = db
+        .run(|c| settings::load(c))
+        .await
+        .map_or(settings::AfterSave::Show, |s| s.after_save);
+    match after {
+        settings::AfterSave::Show => {
+            let _ = app.opener().reveal_item_in_dir(&path);
+        }
+        settings::AfterSave::Folder => {
+            if let Some(folder) = path.parent() {
+                let _ = app
+                    .opener()
+                    .open_path(folder.to_string_lossy(), None::<&str>);
+            }
+        }
+        settings::AfterSave::Nothing => {}
+    }
     let saved = path
         .file_name()
         .map_or(suggested, |n| n.to_string_lossy().into_owned());

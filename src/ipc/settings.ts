@@ -1,11 +1,12 @@
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { call } from "./client";
+import type { AfterSave } from "./generated/AfterSave";
 import type { InboxCategory } from "./generated/InboxCategory";
 import type { InboxLayout } from "./generated/InboxLayout";
 import type { Settings } from "./generated/Settings";
 import type { Theme } from "./generated/Theme";
 
-export type { InboxCategory, InboxLayout, Settings, Theme };
+export type { AfterSave, InboxCategory, InboxLayout, Settings, Theme };
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: "system",
@@ -13,9 +14,12 @@ export const DEFAULT_SETTINGS: Settings = {
   hiddenCategories: [],
   loadRemoteImages: false,
   undoSendSeconds: 10,
+  afterSave: "show",
 };
 
 const THEMES: ReadonlySet<string> = new Set<Theme>(["light", "dark", "system"]);
+
+const AFTER_SAVE: ReadonlySet<string> = new Set<AfterSave>(["show", "folder", "nothing"]);
 
 const LAYOUTS: ReadonlySet<string> = new Set<InboxLayout>(["categories", "single"]);
 const HIDEABLE: ReadonlySet<string> = new Set<InboxCategory>([
@@ -39,6 +43,7 @@ export function isSettings(value: unknown): value is Settings {
     oneOf(LAYOUTS, inboxLayout) &&
     typeof loadRemoteImages === "boolean" &&
     typeof (value as Record<string, unknown>).undoSendSeconds === "number" &&
+    oneOf(AFTER_SAVE, (value as Record<string, unknown>).afterSave) &&
     Array.isArray(hiddenCategories) &&
     hiddenCategories.every((c) => oneOf(HIDEABLE, c))
   );
@@ -68,6 +73,10 @@ export function settingsSetHiddenCategories(hidden: InboxCategory[]): Promise<Se
 
 export function settingsSetLoadRemoteImages(load: boolean): Promise<Settings> {
   return validated(call("settings_set_load_remote_images", { load }));
+}
+
+export function settingsSetAfterSave(choice: AfterSave): Promise<Settings> {
+  return validated(call("settings_set_after_save", { choice }));
 }
 
 export function settingsSetUndoSend(seconds: number): Promise<Settings> {

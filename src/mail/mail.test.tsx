@@ -66,12 +66,14 @@ const ONE_LIST = {
   hiddenCategories: [],
   loadRemoteImages: false,
   undoSendSeconds: 0,
+  afterSave: "show",
 } satisfies Partial<Settings>;
 const TABS = {
   inboxLayout: "categories",
   hiddenCategories: [],
   loadRemoteImages: false,
   undoSendSeconds: 0,
+  afterSave: "show",
 } satisfies Partial<Settings>;
 
 const account = (id: number): AccountSummary => ({
@@ -121,7 +123,7 @@ const answers =
 
 type Inbox = Pick<
   Settings,
-  "inboxLayout" | "hiddenCategories" | "loadRemoteImages" | "undoSendSeconds"
+  "inboxLayout" | "hiddenCategories" | "loadRemoteImages" | "undoSendSeconds" | "afterSave"
 >;
 
 function renderApp(inbox: Inbox = ONE_LIST) {
@@ -640,6 +642,7 @@ describe("inbox categories", () => {
       hiddenCategories: [],
       loadRemoteImages: true,
       undoSendSeconds: 10,
+      afterSave: "show",
     });
     renderApp(TABS);
     await userEvent.click(screen.getByRole("button", { name: "Settings" }));
@@ -658,6 +661,7 @@ describe("inbox categories", () => {
       hiddenCategories: ["social"],
       loadRemoteImages: false,
       undoSendSeconds: 10,
+      afterSave: "show",
     });
     renderApp(TABS);
     await userEvent.click(screen.getByRole("button", { name: "Settings" }));

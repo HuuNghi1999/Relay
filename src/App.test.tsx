@@ -41,6 +41,7 @@ function renderApp() {
           hiddenCategories: [],
           loadRemoteImages: false,
           undoSendSeconds: 10,
+          afterSave: "show",
         }}
       >
         <AccountsProvider>

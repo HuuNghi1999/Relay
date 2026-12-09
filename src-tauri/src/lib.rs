@@ -106,6 +106,7 @@ pub fn run() {
         commands::settings::settings_set_hidden_categories,
         commands::settings::settings_set_load_remote_images,
         commands::settings::settings_set_undo_send,
+        commands::settings::settings_set_after_save,
         spikes::commands::spike_credential_manager,
         spikes::commands::spike_sqlite,
         spikes::commands::spike_toast,
@@ -146,6 +147,7 @@ pub fn run() {
         commands::settings::settings_set_hidden_categories,
         commands::settings::settings_set_load_remote_images,
         commands::settings::settings_set_undo_send,
+        commands::settings::settings_set_after_save,
     ]);
 
     builder
