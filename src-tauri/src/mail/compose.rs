@@ -7,7 +7,9 @@
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 
+use super::filename::safe_file_name;
 use super::parse::{self, Address};
+use super::staged::Staged;
 use crate::error::AppError;
 use crate::gmail::model::Message;
 
@@ -169,7 +171,12 @@ fn mailbox_list(list: &[Address]) -> String {
 }
 
 /// The RFC 5322 message. `message_id` is without angle brackets.
-pub fn mime(message: &Outgoing, message_id: &str, threading: &Threading) -> String {
+pub fn mime(
+    message: &Outgoing,
+    message_id: &str,
+    threading: &Threading,
+    files: &[Staged],
+) -> String {
     let mut out = format!("From: {}\r\n", mailbox(&message.from));
     for (name, list) in [
         ("To", &message.to),
@@ -192,12 +199,40 @@ pub fn mime(message: &Outgoing, message_id: &str, threading: &Threading) -> Stri
             threading.references.join("\r\n ")
         ));
     }
-    out.push_str(
-        "MIME-Version: 1.0\r\nContent-Type: text/plain; charset=\"UTF-8\"\r\n\
-         Content-Transfer-Encoding: base64\r\n\r\n",
-    );
+    let text = "Content-Type: text/plain; charset=\"UTF-8\"\r\n\
+                Content-Transfer-Encoding: base64\r\n\r\n";
     let body = message.body.replace("\r\n", "\n").replace('\n', "\r\n");
-    let encoded = STANDARD.encode(body);
+    if files.is_empty() {
+        out.push_str("MIME-Version: 1.0\r\n");
+        out.push_str(text);
+        push_base64(&mut out, body.as_bytes());
+        return out;
+    }
+    // Base64 lines never contain a hyphen, so this cannot appear in a part.
+    let boundary = format!("relay-{}", message_id.replace('@', "-"));
+    out.push_str(&format!(
+        "MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"{boundary}\"\r\n\r\n"
+    ));
+    out.push_str(&format!("--{boundary}\r\n{text}"));
+    push_base64(&mut out, body.as_bytes());
+    for file in files {
+        let name = safe_file_name(&file.name);
+        out.push_str(&format!(
+            "--{boundary}\r\nContent-Type: {}\r\nContent-Disposition: attachment; \
+             filename=\"{}\"; filename*=UTF-8''{}\r\nContent-Transfer-Encoding: base64\r\n\r\n",
+            file.mime,
+            ascii_name(&name),
+            percent(&name),
+        ));
+        push_base64(&mut out, &file.bytes);
+    }
+    out.push_str(&format!("--{boundary}--\r\n"));
+    out
+}
+
+/// Base64 in lines of 76, each ended by a line break.
+fn push_base64(out: &mut String, bytes: &[u8]) {
+    let encoded = STANDARD.encode(bytes);
     // Base64 is ASCII, so any byte offset is a character boundary.
     let mut rest = encoded.as_str();
     while !rest.is_empty() {
@@ -206,7 +241,29 @@ pub fn mime(message: &Outgoing, message_id: &str, threading: &Threading) -> Stri
         out.push_str("\r\n");
         rest = next;
     }
-    out
+}
+
+/// The plain fallback for clients that ignore `filename*`.
+fn ascii_name(name: &str) -> String {
+    name.chars()
+        .map(|c| {
+            if c.is_ascii_graphic() && !"\"\\".contains(c) || c == ' ' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect()
+}
+
+/// RFC 8187 percent-encoding.
+fn percent(name: &str) -> String {
+    name.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'.' | b'-' | b'_' => (b as char).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
 }
 
 /// `<...>` identifiers from an untrusted header; anything else is ignored.
@@ -461,6 +518,40 @@ mod tests {
     use crate::gmail::model::{Body, Header, Part};
     use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 
+    #[test]
+    fn files_make_a_multipart_message_with_safe_names() {
+        let message = outgoing(me(), "a@example.test", "", "", "S", "Body").unwrap();
+        let files = [Staged::new(
+            "Hóa \"đơn\"\r\nBcc: x@y.z.pdf",
+            "application/pdf",
+            b"abc".to_vec(),
+        )];
+        let id = "id.relay@example.test";
+        let out = mime(&message, id, &Threading::default(), &files);
+        let boundary = "relay-id.relay-example.test";
+        assert!(out.contains(&format!("multipart/mixed; boundary=\"{boundary}\"")));
+        assert!(out.trim_end().ends_with(&format!("--{boundary}--")));
+        assert!(out.contains("Content-Type: application/pdf"));
+        assert!(out.contains("YWJj"));
+        // The name cannot start a header of its own.
+        assert!(!out.contains("\r\nBcc:"));
+        assert!(!out.contains("\nBcc:"));
+        assert!(out.contains("filename*=UTF-8''"));
+        assert_eq!(out.matches(&format!("--{boundary}\r\n")).count(), 2);
+    }
+
+    #[test]
+    fn without_files_the_message_stays_plain_text() {
+        let message = outgoing(me(), "a@example.test", "", "", "S", "Body").unwrap();
+        let out = mime(
+            &message,
+            "id.relay@example.test",
+            &Threading::default(),
+            &[],
+        );
+        assert!(!out.contains("multipart"));
+    }
+
     fn me() -> Address {
         Address {
             name: "Nghị".into(),
@@ -482,6 +573,7 @@ mod tests {
                 body: Body {
                     size: body.len() as u64,
                     data: Some(URL_SAFE_NO_PAD.encode(body)),
+                    ..Body::default()
                 },
                 ..Part::default()
             },
@@ -502,7 +594,12 @@ mod tests {
             "Dòng một\nDòng hai",
         )
         .unwrap();
-        let out = mime(&message, "abc.relay@example.test", &Threading::default());
+        let out = mime(
+            &message,
+            "abc.relay@example.test",
+            &Threading::default(),
+            &[],
+        );
         let (head, body) = out.split_once("\r\n\r\n").unwrap();
         assert!(
             head.contains("To: \"Doe, Jane\" <jane@example.test>\r\n"),

@@ -22,9 +22,14 @@ vi.mock("../ipc/mail", () => ({
   mailDraftDiscard: vi.fn(() => Promise.resolve(null)),
   mailDraftOpen: vi.fn(),
   mailDraftRecover: vi.fn(() => Promise.resolve(null)),
+  mailDraftRelease: vi.fn(() => Promise.resolve(null)),
+  mailFileAttach: vi.fn(),
+  mailFileRemove: vi.fn(),
   mailInfo: vi.fn(),
   mailCategoryCounts: vi.fn(),
   mailOpenLink: vi.fn(() => Promise.resolve(null)),
+  mailAttachmentSave: vi.fn(() => Promise.resolve({ cancelled: false, filename: "bill.pdf" })),
+  mailAttachmentOpen: vi.fn(() => Promise.resolve(null)),
 }));
 vi.mock("../ipc/settings", () => ({
   onSettingsChanged: vi.fn(() => Promise.resolve(() => undefined)),
@@ -352,7 +357,22 @@ describe("reading", () => {
           blockedRemoteImages: 2,
           imagesAllowed: false,
           draft: false,
-          attachments: [{ filename: "bill.pdf", mimeType: "application/pdf", size: 2048 }],
+          attachments: [
+            {
+              filename: "bill.pdf",
+              mimeType: "application/pdf",
+              size: 2048,
+              risky: false,
+              openable: true,
+            },
+            {
+              filename: "setup.exe",
+              mimeType: "application/octet-stream",
+              size: 10,
+              risky: true,
+              openable: false,
+            },
+          ],
         },
       ],
     });
@@ -370,10 +390,17 @@ describe("reading", () => {
       cc: "",
       subject: "Re: Subject a",
       body: "",
+      files: [],
     });
     await open();
     await userEvent.click(screen.getByRole("button", { name: "Reply" }));
-    expect(mailIpc.mailComposePrefill).toHaveBeenCalledWith(1, "a", "m1", "reply");
+    expect(mailIpc.mailComposePrefill).toHaveBeenCalledWith(
+      1,
+      "a",
+      "m1",
+      "reply",
+      expect.any(String),
+    );
     expect(await screen.findByRole("dialog", { name: "Reply" })).toHaveTextContent(
       "user1@example.test",
     );
@@ -392,6 +419,7 @@ describe("reading", () => {
       subject: "Half written",
       body: "",
       formatted: false,
+      files: [],
     });
     await open();
     expect(screen.queryByRole("button", { name: "Reply" })).not.toBeInTheDocument();
@@ -414,6 +442,42 @@ describe("reading", () => {
     expect(message).toHaveTextContent("<attacker@evil.test>");
     expect(screen.getByRole("article")).toHaveTextContent("user1@example.test");
     expect(message).toHaveTextContent("bill.pdf · 2 KB");
+  });
+
+  it("saves an attachment from the message it belongs to", async () => {
+    await open();
+    await userEvent.click(screen.getByRole("button", { name: "Save bill.pdf" }));
+    expect(mailIpc.mailAttachmentSave).toHaveBeenCalledWith(1, "a", "m1", 0, "bill.pdf");
+    expect(await screen.findByText("Saved bill.pdf.")).toBeInTheDocument();
+  });
+
+  it("asks before saving a file that can run code", async () => {
+    await open();
+    await userEvent.click(screen.getByRole("button", { name: "Save setup.exe" }));
+    expect(mailIpc.mailAttachmentSave).not.toHaveBeenCalled();
+    await userEvent.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Save" }),
+    );
+    expect(mailIpc.mailAttachmentSave).toHaveBeenCalledWith(1, "a", "m1", 1, "setup.exe");
+  });
+
+  it("opens documents, but offers no Open for programs", async () => {
+    await open();
+    expect(screen.queryByRole("button", { name: "Open setup.exe" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Open bill.pdf" }));
+    expect(mailIpc.mailAttachmentOpen).toHaveBeenCalledWith(1, "a", "m1", 0, "bill.pdf");
+    expect(mailIpc.mailAttachmentSave).not.toHaveBeenCalled();
+  });
+
+  it("cannot save attachments of spam", async () => {
+    const thread = await mailIpc.mailThreadGet(1, "a", [], true);
+    vi.mocked(mailIpc.mailThreadGet).mockResolvedValue({
+      ...thread,
+      messages: thread.messages.map((m) => ({ ...m, spam: true })),
+    });
+    await open();
+    expect(screen.getByRole("button", { name: "Save bill.pdf" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Open bill.pdf" })).toBeDisabled();
   });
 
   it("renders the body in a frame that cannot run scripts", async () => {

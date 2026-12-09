@@ -69,7 +69,7 @@ Acceptance:
 
 ## M4 — Compose, drafts, and attachments
 
-Progress: M4a (compose, reply, forward, send, Undo Send) and M4b (drafts) are built; attachments are not. See
+Progress: M4a (compose, reply, forward, send, Undo Send) and M4b (drafts) are built; attachments (M4c: saving, attaching, forwarding and editing drafts with files) are built. See
 `docs/M4_NOTES.md`.
 
 Goals:

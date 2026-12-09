@@ -15,6 +15,8 @@ import type { MailInfo } from "./generated/MailInfo";
 import type { MailMessage } from "./generated/MailMessage";
 import type { MailPage } from "./generated/MailPage";
 import type { MailThread } from "./generated/MailThread";
+import type { MailAttachment } from "./generated/MailAttachment";
+import type { MailFile } from "./generated/MailFile";
 import type { MailThreadSummary } from "./generated/MailThreadSummary";
 import type { ThreadAction } from "./generated/ThreadAction";
 
@@ -30,6 +32,8 @@ export type {
   MailboxRef,
   MailCategoryCount,
   MailCursor,
+  MailAttachment,
+  MailFile,
   MailInfo,
   MailMessage,
   MailPage,
@@ -78,7 +82,8 @@ export const mailComposePrefill = (
   threadId: string,
   messageId: string,
   mode: ComposeMode,
-) => call<MailPrefill>("mail_compose_prefill", { accountId, threadId, messageId, mode });
+  draftKey: string,
+) => call<MailPrefill>("mail_compose_prefill", { accountId, threadId, messageId, mode, draftKey });
 
 export const mailSend = (accountId: number, message: MailOutgoing) =>
   call<SendResult>("mail_send", { accountId, message });
@@ -93,5 +98,45 @@ export const mailDraftOpen = (accountId: number, messageId: string, draftKey: st
   call<MailOpenedDraft>("mail_draft_open", { accountId, messageId, draftKey });
 
 export const mailDraftRecover = () => call<MailRecoveredDraft | null>("mail_draft_recover");
+
+export interface AttachmentSaved {
+  cancelled: boolean;
+  filename: string;
+}
+
+/** Rust asks where to save, then fetches and writes the file. */
+export const mailAttachmentSave = (
+  accountId: number,
+  threadId: string,
+  messageId: string,
+  index: number,
+  filename: string,
+) =>
+  call<AttachmentSaved>("mail_attachment_save", {
+    accountId,
+    threadId,
+    messageId,
+    index,
+    filename,
+  });
+
+/** Rust opens the file dialog and reads the files; this is what is attached now. */
+export const mailFileAttach = (draftKey: string) =>
+  call<MailFile[]>("mail_file_attach", { draftKey });
+
+export const mailFileRemove = (draftKey: string, fileId: string) =>
+  call<MailFile[]>("mail_file_remove", { draftKey, fileId });
+
+/** The window closed: Rust drops the files it holds for this message. */
+export const mailDraftRelease = (draftKey: string) =>
+  call<null>("mail_draft_release", { draftKey });
+
+export const mailAttachmentOpen = (
+  accountId: number,
+  threadId: string,
+  messageId: string,
+  index: number,
+  filename: string,
+) => call<null>("mail_attachment_open", { accountId, threadId, messageId, index, filename });
 
 export const mailOpenLink = (url: string) => call<null>("mail_open_link", { url });

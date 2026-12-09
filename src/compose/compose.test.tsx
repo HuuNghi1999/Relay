@@ -14,6 +14,9 @@ vi.mock("../ipc/mail", () => ({
   mailDraftDiscard: vi.fn(),
   mailDraftOpen: vi.fn(),
   mailDraftRecover: vi.fn(),
+  mailDraftRelease: vi.fn(() => Promise.resolve(null)),
+  mailFileAttach: vi.fn(),
+  mailFileRemove: vi.fn(),
 }));
 vi.mock("../ipc/settings", () => ({
   onSettingsChanged: vi.fn(() => Promise.resolve(() => undefined)),
@@ -194,10 +197,17 @@ describe("composing", () => {
       cc: "",
       subject: "Re: Hi",
       body: "\n\n> earlier",
+      files: [],
     });
     await start();
     await click("Answer");
-    expect(mailIpc.mailComposePrefill).toHaveBeenCalledWith(2, "t1", "m1", "reply");
+    expect(mailIpc.mailComposePrefill).toHaveBeenCalledWith(
+      2,
+      "t1",
+      "m1",
+      "reply",
+      expect.any(String),
+    );
     expect(screen.queryByRole("combobox", { name: "From" })).not.toBeInTheDocument();
     expect(screen.getByRole("dialog", { name: "Reply" })).toHaveTextContent("user2@example.test");
     expect(field("Message")).toHaveFocus();
@@ -220,6 +230,7 @@ describe("composing", () => {
       cc: "",
       subject: "Re: Hi",
       body: "\n\n> earlier",
+      files: [],
     });
     await start();
     await click("Answer");
@@ -241,17 +252,70 @@ describe("composing", () => {
     expect(sent(0)?.body).toBe("Only this");
   });
 
-  it("forwards as a new conversation and says attachments are left out", async () => {
+  it("attaches and removes files, saving when the list changes", async () => {
+    const bill = { id: "f1", name: "bill.pdf", size: 2048 };
+    vi.mocked(mailIpc.mailFileAttach).mockResolvedValue([bill]);
+    vi.mocked(mailIpc.mailFileRemove).mockResolvedValue([]);
+    await start();
+    vi.useFakeTimers();
+    await click("Compose");
+    await click("Attach");
+    expect(mailIpc.mailFileAttach).toHaveBeenCalledWith(expect.any(String));
+    expect(screen.getByText(/bill.pdf · 2 KB/)).toBeInTheDocument();
+    await tick(2);
+    expect(mailIpc.mailDraftSave).toHaveBeenCalledTimes(1);
+
+    await click("Remove bill.pdf");
+    expect(mailIpc.mailFileRemove).toHaveBeenCalledWith(expect.any(String), "f1");
+    expect(screen.queryByText(/bill.pdf/)).not.toBeInTheDocument();
+  });
+
+  it("does not count a cancelled file dialog as an edit", async () => {
+    vi.mocked(mailIpc.mailFileAttach).mockResolvedValue([]);
+    await start();
+    vi.useFakeTimers();
+    await click("Compose");
+    await click("Attach");
+    await tick(5);
+    expect(mailIpc.mailDraftSave).not.toHaveBeenCalled();
+  });
+
+  it("says why files could not be attached", async () => {
+    vi.mocked(mailIpc.mailFileAttach).mockRejectedValue(new Error("x"));
+    await start();
+    await click("Compose");
+    await click("Attach");
+    expect(screen.getByText("Could not attach the files.")).toBeInTheDocument();
+  });
+
+  it("warns that files are only kept in the window while Gmail is out of reach", async () => {
+    vi.mocked(mailIpc.mailFileAttach).mockResolvedValue([{ id: "f1", name: "a.txt", size: 1 }]);
+    vi.mocked(mailIpc.mailDraftSave).mockResolvedValue("local");
+    await start();
+    vi.useFakeTimers();
+    await click("Compose");
+    await click("Attach");
+    await tick(2);
+    expect(screen.getByText(/Attached files are kept only in this window/)).toBeInTheDocument();
+  });
+
+  it("forwards as a new conversation with the original files attached", async () => {
     vi.mocked(mailIpc.mailComposePrefill).mockResolvedValue({
       to: "",
       cc: "",
       subject: "Fwd: Hi",
       body: "quoted",
+      files: [{ id: "f9", name: "orig.pdf", size: 10 }],
     });
     await start();
     await click("Pass on");
-    expect(screen.getByRole("dialog", { name: "Forward" })).toHaveTextContent(
-      "Attachments are not forwarded yet.",
+    expect(screen.getByRole("dialog", { name: "Forward" })).toHaveTextContent("orig.pdf");
+    expect(mailIpc.mailComposePrefill).toHaveBeenCalledWith(
+      expect.any(Number),
+      expect.any(String),
+      expect.any(String),
+      "forward",
+      expect.any(String),
     );
     type("To", "them@example.test");
     await click("Send");
@@ -395,6 +459,7 @@ describe("drafts", () => {
       subject: "Started elsewhere",
       body: "so far",
       formatted: true,
+      files: [],
     });
     await start();
     await click("Continue draft");

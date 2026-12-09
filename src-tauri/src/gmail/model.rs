@@ -56,6 +56,13 @@ pub struct Message {
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
+pub struct AttachmentData {
+    /// URL-safe base64.
+    pub data: String,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
 pub struct MessageList {
     pub messages: Vec<MessageRef>,
 }
@@ -108,6 +115,9 @@ pub struct Header {
 #[serde(default)]
 pub struct Body {
     pub size: u64,
+    /// Set when the content has to be fetched separately.
+    #[serde(rename = "attachmentId")]
+    pub attachment_id: Option<String>,
     /// URL-safe base64; absent for attachments fetched separately.
     pub data: Option<String>,
 }

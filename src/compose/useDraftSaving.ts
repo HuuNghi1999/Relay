@@ -33,7 +33,9 @@ export function useDraftSaving(draft: Draft | null) {
   }, []);
 
   // Nothing is saved until the user changes something.
-  const content = draft?.edited ? JSON.stringify([draft.accountId, outgoing(draft)]) : null;
+  const content = draft?.edited
+    ? JSON.stringify([draft.accountId, outgoing(draft), draft.files.map((f) => f.id)])
+    : null;
   useEffect(() => {
     if (content === null) return;
     const timer = window.setTimeout(() => {

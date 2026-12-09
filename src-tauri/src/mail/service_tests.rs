@@ -96,6 +96,20 @@ fn route(request: &str, broken_b: bool) -> (u16, String) {
     if line.contains("/threads/a1") {
         return (200, thread_json("a1", "alice", 1000, r#""INBOX","UNREAD""#));
     }
+    if line.contains("/threads/f1") {
+        return (
+            200,
+            r#"{"id":"f1","messages":[{"id":"m-f1","labelIds":["INBOX"],"snippet":"x","internalDate":"1000",
+            "payload":{"mimeType":"multipart/mixed","headers":[{"name":"From","value":"Fay <fay@example.test>"},{"name":"Subject","value":"Files"}],
+            "parts":[{"mimeType":"text/plain","body":{"size":2,"data":"aGk"}},
+            {"mimeType":"application/pdf","filename":"..\\bill.pdf","body":{"size":5,"attachmentId":"att1"}},
+            {"mimeType":"application/x-msdownload","filename":"setup.exe","body":{"size":2,"data":"aGk"}}]}}]}"#
+                .into(),
+        );
+    }
+    if line.contains("/messages/m-f1/attachments/att1") {
+        return (200, r#"{"size":5,"data":"aGVsbG8"}"#.into());
+    }
     if line.contains("/threads/s1") {
         return (200, thread_json("s1", "mallory", 3000, r#""SPAM""#));
     }
@@ -683,7 +697,7 @@ async fn removing_an_account_removes_its_offline_copies() {
 #[tokio::test]
 async fn a_gmail_draft_can_be_reopened_changed_and_thrown_away() {
     let f = fixture(false).await;
-    let opened = f
+    let (opened, held) = f
         .mail
         .open_draft(f.a, "m-d1", "key-client-1003")
         .await
@@ -694,6 +708,7 @@ async fn a_gmail_draft_can_be_reopened_changed_and_thrown_away() {
         ("Half written", "Hello")
     );
     assert!(!opened.formatted);
+    assert!(held.is_empty());
 
     f.mail.save_draft(f.a, letter("client-1003")).await.unwrap();
     assert_eq!(calls(&f.server, "PUT /gmail/drafts/d1 "), 1);
@@ -701,4 +716,167 @@ async fn a_gmail_draft_can_be_reopened_changed_and_thrown_away() {
 
     f.mail.discard_draft("key-client-1003").await.unwrap();
     assert_eq!(calls(&f.server, "DELETE /gmail/drafts/d1 "), 1);
+}
+
+#[tokio::test]
+async fn attachments_are_fetched_on_demand_and_never_from_spam() {
+    let f = fixture(false).await;
+    let view = f.mail.thread(f.a, "f1", &[], false, false).await.unwrap();
+    let files = &view.messages[0].attachments;
+    assert_eq!(files.len(), 2);
+    let before = f.server.requests().len();
+
+    let big = f
+        .mail
+        .find_attachment(f.a, "f1", "m-f1", 0, &files[0].filename)
+        .await
+        .unwrap();
+    let bytes = f.mail.fetch_attachment(f.a, "m-f1", &big).await.unwrap();
+    assert_eq!(&bytes[..], b"hello");
+    assert!(f.server.requests().len() > before);
+
+    // Small ones are inside the message: no extra request.
+    let small = f
+        .mail
+        .find_attachment(f.a, "f1", "m-f1", 1, "setup.exe")
+        .await
+        .unwrap();
+    let calls = f.server.requests().len();
+    assert_eq!(
+        &f.mail.fetch_attachment(f.a, "m-f1", &small).await.unwrap()[..],
+        b"hi"
+    );
+    assert_eq!(f.server.requests().len(), calls);
+
+    // A name that no longer matches, or an index that does not exist.
+    assert!(
+        f.mail
+            .find_attachment(f.a, "f1", "m-f1", 1, "other.txt")
+            .await
+            .is_err()
+    );
+    assert!(
+        f.mail
+            .find_attachment(f.a, "f1", "m-f1", 9, "x")
+            .await
+            .is_err()
+    );
+    // Another account cannot reach it.
+    assert!(
+        f.mail
+            .find_attachment(f.b, "f1", "m-f1", 0, "x")
+            .await
+            .is_err()
+    );
+
+    f.mail.thread(f.a, "s1", &[], false, false).await.unwrap();
+    assert!(
+        f.mail
+            .find_attachment(f.a, "s1", "m-s1", 0, "x")
+            .await
+            .is_err()
+    );
+}
+
+#[test]
+fn attachments_marked_risky_are_flagged_for_the_list() {
+    assert!(super::filename::is_risky("setup.exe"));
+    assert!(!super::filename::is_risky("bill.pdf"));
+}
+
+/// The message of the one request that starts with `start`, as text.
+fn posted(server: &TestServer, start: &str) -> String {
+    let request = server
+        .requests()
+        .into_iter()
+        .find(|r| r.starts_with(start))
+        .expect("request");
+    let raw = request
+        .split("\"raw\":\"")
+        .nth(1)
+        .unwrap()
+        .split('"')
+        .next()
+        .unwrap();
+    String::from_utf8(URL_SAFE_NO_PAD.decode(raw).unwrap()).unwrap()
+}
+
+#[tokio::test]
+async fn attached_files_go_with_the_message_and_only_from_memory() {
+    let f = fixture(false).await;
+    let held = f
+        .mail
+        .attach(
+            "key-client-2000",
+            vec![(r"..\bill ü.pdf".into(), b"hello".to_vec())],
+        )
+        .await
+        .unwrap();
+    assert_eq!(held.len(), 1);
+    assert_eq!(held[0].name, "bill ü.pdf");
+
+    f.mail.send(f.a, letter("client-2000")).await.unwrap();
+    let raw = posted(&f.server, "POST /gmail/messages/send ");
+    assert!(raw.contains("multipart/mixed"));
+    assert!(raw.contains("filename*=UTF-8''bill%20%C3%BC.pdf"));
+    assert!(raw.contains("aGVsbG8="), "the file's bytes, base64");
+
+    // Sent: nothing is kept, and a closed message takes no more files.
+    assert!(
+        f.mail
+            .attach("key-client-2000", vec![("x".into(), vec![1])])
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test]
+async fn a_removed_file_is_not_sent_and_too_much_is_refused() {
+    let f = fixture(false).await;
+    let held = f
+        .mail
+        .attach(
+            "key-client-2001",
+            vec![("a.txt".into(), vec![1]), ("b.txt".into(), vec![2])],
+        )
+        .await
+        .unwrap();
+    let left = f.mail.detach("key-client-2001", &held[0].id).await;
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].name, "b.txt");
+    assert!(
+        f.mail
+            .attach(
+                "key-client-2001",
+                vec![("big".into(), vec![0; 26 * 1024 * 1024])]
+            )
+            .await
+            .is_err()
+    );
+    f.mail.release_files("key-client-2001").await;
+    assert!(f.mail.detach("key-client-2001", "none").await.is_empty());
+}
+
+#[tokio::test]
+async fn a_forward_carries_the_original_files_but_spam_is_refused() {
+    let f = fixture(false).await;
+    let held = f
+        .mail
+        .stage_original(f.a, "f1", "m-f1", "key-client-2002")
+        .await
+        .unwrap();
+    assert_eq!(held.len(), 2);
+    assert_eq!(held[0].name, "bill.pdf");
+    f.mail.send(f.a, letter("client-2002")).await.unwrap();
+    let raw = posted(&f.server, "POST /gmail/messages/send ");
+    assert!(raw.contains("filename=\"bill.pdf\""));
+    assert!(raw.contains("aGVsbG8="));
+
+    f.mail.thread(f.a, "s1", &[], false, false).await.unwrap();
+    assert!(
+        f.mail
+            .stage_original(f.a, "s1", "m-s1", "key-client-2003")
+            .await
+            .is_err()
+    );
 }

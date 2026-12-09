@@ -22,6 +22,10 @@ pub struct Attachment {
     pub filename: String,
     pub mime_type: String,
     pub size: u64,
+    /// For a separate request, when the content is not in the message.
+    pub attachment_id: Option<String>,
+    /// URL-safe base64 of a small attachment held in the message itself.
+    pub inline: Option<String>,
 }
 
 #[derive(Debug, Default)]
@@ -186,6 +190,8 @@ fn walk(part: &Part, out: &mut Content, depth: usize) {
             filename: decode_words(&part.filename),
             mime_type: part.mime_type.clone(),
             size: part.body.size,
+            attachment_id: part.body.attachment_id.clone(),
+            inline: part.body.data.clone(),
         });
         return;
     }
@@ -214,6 +220,7 @@ mod tests {
             body: Body {
                 size: bytes.len() as u64,
                 data: Some(URL_SAFE_NO_PAD.encode(bytes)),
+                ..Body::default()
             },
             ..Part::default()
         }
@@ -316,6 +323,7 @@ mod tests {
             body: Body {
                 size: 1,
                 data: Some("***".into()),
+                ..Body::default()
             },
             ..Part::default()
         };

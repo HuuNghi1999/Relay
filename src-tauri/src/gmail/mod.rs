@@ -11,7 +11,9 @@ use serde::de::{DeserializeOwned, IgnoredAny};
 
 use crate::error::AppError;
 use crate::secrets::Secret;
-use model::{Draft, DraftList, DraftRef, Label, LabelList, MessageList, Thread, ThreadList};
+use model::{
+    AttachmentData, Draft, DraftList, DraftRef, Label, LabelList, MessageList, Thread, ThreadList,
+};
 
 const BASE_URL: &str = "https://gmail.googleapis.com/gmail/v1/users/me/";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
@@ -300,6 +302,18 @@ impl GmailClient {
         let mut url = self.url(&["drafts", id])?;
         url.query_pairs_mut().append_pair("format", "full");
         self.get(url, token).await
+    }
+
+    /// The content of an attachment, as URL-safe base64.
+    pub async fn attachment(
+        &self,
+        token: &Secret,
+        message_id: &str,
+        attachment_id: &str,
+    ) -> Result<String, AppError> {
+        let url = self.url(&["messages", message_id, "attachments", attachment_id])?;
+        let found: AttachmentData = self.get(url, token).await?;
+        Ok(found.data)
     }
 
     /// Whether any message matches a Gmail search.

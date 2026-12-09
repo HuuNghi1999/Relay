@@ -30,6 +30,8 @@ pub(super) struct Handle {
     pub draft_id: Option<String>,
     pub thread_id: Option<String>,
     pub threading: compose::Threading,
+    /// Waiting to go out with the message. Never written to disk.
+    pub files: Vec<super::staged::Staged>,
     /// Message-ID of a create whose answer was lost.
     unsure: Option<String>,
     /// Sent or discarded: a late save must not bring it back.
@@ -128,7 +130,9 @@ impl MailService {
             if let (Some(old), Some(draft)) = (handle.account_id, handle.draft_id.take()) {
                 let _ = self.delete_draft(old, &draft).await;
             }
+            let files = std::mem::take(&mut handle.files);
             *handle = Handle::default();
+            handle.files = files;
         }
         handle.account_id = Some(account_id);
         if handle.thread_id.is_none()
@@ -152,7 +156,12 @@ impl MailService {
             &request.body,
         )?;
         let id = message_id(&request.client_id, &account.email);
-        let raw = URL_SAFE_NO_PAD.encode(compose::mime(&message, &id, &handle.threading));
+        let raw = URL_SAFE_NO_PAD.encode(compose::mime(
+            &message,
+            &id,
+            &handle.threading,
+            &handle.files,
+        ));
         self.pacer
             .spend(account_id, cost::DRAFT, Priority::Now)
             .await;
@@ -248,6 +257,7 @@ impl MailService {
         }
         handle.draft_id = None;
         handle.closed = true;
+        handle.files.clear();
         if let Some(store) = &self.recovery {
             store.remove(draft_key);
         }
@@ -260,7 +270,7 @@ impl MailService {
         account_id: i64,
         message_id: &str,
         draft_key: &str,
-    ) -> Result<compose::Reopened, AppError> {
+    ) -> Result<(compose::Reopened, Vec<super::staged::StagedInfo>), AppError> {
         self.sender(account_id).await?;
         let mut page = None;
         let mut found = None;
@@ -296,19 +306,20 @@ impl MailService {
                 async move { gmail.draft(&token, &id).await }
             })
             .await?;
-        if !parse::content(&draft.message.payload)
-            .attachments
-            .is_empty()
-        {
-            return Err(AppError::InvalidInput(
-                "This draft has attachments, which Relay cannot edit yet. Open it in Gmail.",
-            ));
-        }
+        let files = self
+            .stage_listed(
+                account_id,
+                &draft.message.id,
+                &parse::content(&draft.message.payload).attachments,
+            )
+            .await?;
         let content = compose::reopen(&draft.message);
         let handle = self.draft_handle(draft_key);
         let mut handle = handle.lock().await;
         handle.account_id = Some(account_id);
         handle.draft_id = Some(draft_id);
+        let shown = super::staged::infos(&files);
+        handle.files = files;
         // A draft that answers something stays in that conversation.
         handle.threading = compose::draft_threading(&draft.message);
         handle.thread_id = handle
@@ -317,7 +328,7 @@ impl MailService {
             .is_some()
             .then(|| draft.message.thread_id.clone())
             .filter(|id| !id.is_empty());
-        Ok(content)
+        Ok((content, shown))
     }
 
     /// A message left over from an earlier run that Gmail never received.

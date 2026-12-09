@@ -1,7 +1,11 @@
+import { Paperclip, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import type { AccountSummary } from "../ipc/accounts";
 import { strings } from "../i18n/strings";
+import { IpcError } from "../ipc/client";
+import { mailFileAttach, mailFileRemove } from "../ipc/mail";
+import { fileSize } from "../mail/format";
 import { Banner } from "../ui/Banner";
 import { Button } from "../ui/Button";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
@@ -37,6 +41,8 @@ export function ComposeWindow({
 }: ComposeWindowProps) {
   const [copies, setCopies] = useState(draft.cc !== "" || draft.bcc !== "");
   const [asking, setAsking] = useState(false);
+  const [attaching, setAttaching] = useState(false);
+  const [fileError, setFileError] = useState<string | null>(null);
   const to = useRef<HTMLInputElement>(null);
   const body = useRef<HTMLTextAreaElement>(null);
   const sender = senders.find((a) => a.id === draft.accountId);
@@ -57,6 +63,22 @@ export function ComposeWindow({
   const quoteLabel = draft.folded ? strings.compose.showQuoted : strings.compose.hideQuoted;
 
   const set = (patch: Partial<Draft>) => onChange(changed(draft, patch));
+
+  async function files(change: () => Promise<Draft["files"]>) {
+    setFileError(null);
+    setAttaching(true);
+    try {
+      const list = await change();
+      // Picking nothing is not an edit.
+      const same =
+        list.length === draft.files.length && list.every((f, i) => f.id === draft.files[i]?.id);
+      if (!same) set({ files: list });
+    } catch (e) {
+      setFileError(e instanceof IpcError ? e.message : strings.compose.attachFailed);
+    } finally {
+      setAttaching(false);
+    }
+  }
 
   function onKeyDown(e: KeyboardEvent) {
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && ready && !asking) {
@@ -94,7 +116,11 @@ export function ComposeWindow({
       {saveStatus === "local" ? (
         <Banner tone="warning">{strings.compose.savedLocally}</Banner>
       ) : null}
+      {saveStatus === "local" && draft.files.length > 0 ? (
+        <Banner tone="warning">{strings.compose.filesNotKept}</Banner>
+      ) : null}
       {saveStatus === "failed" ? <Banner tone="error">{strings.compose.notSaved}</Banner> : null}
+      {fileError ? <Banner tone="error">{fileError}</Banner> : null}
       {error ? <Banner tone="error">{error}</Banner> : null}
 
       {/* The sending account is always named. A reply keeps the conversation's own. */}
@@ -158,8 +184,26 @@ export function ComposeWindow({
         ) : null}
       </div>
 
+      {draft.files.length > 0 ? (
+        <ul className="rl-attachments" aria-label={strings.compose.attached}>
+          {draft.files.map((f) => (
+            <li key={f.id} className="rl-chip">
+              <Paperclip size={13} aria-hidden="true" /> {f.name} · {fileSize(f.size)}
+              <button
+                type="button"
+                className="rl-chip__remove"
+                aria-label={strings.compose.removeFile(f.name)}
+                disabled={attaching}
+                onClick={() => void files(() => mailFileRemove(draft.draftKey, f.id))}
+              >
+                <X size={13} aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
       <p className="rl-body-sm rl-muted rl-compose__note">
-        {draft.kind === "forward" ? `${strings.compose.noAttachments} ` : ""}
         {saveStatus === "saving" ? strings.compose.saving : ""}
         {saveStatus === "gmail" ? strings.compose.saved : ""}
       </p>
@@ -167,6 +211,14 @@ export function ComposeWindow({
       <div className="rl-compose__actions">
         <Button variant="primary" disabled={!ready} onClick={() => onSend(draft)}>
           {strings.compose.send}
+        </Button>
+        <Button
+          variant="ghost"
+          icon={<Paperclip size={16} />}
+          disabled={attaching}
+          onClick={() => void files(() => mailFileAttach(draft.draftKey))}
+        >
+          {strings.compose.attach}
         </Button>
         <Button variant="ghost" onClick={onClose}>
           {strings.compose.close}

@@ -20,9 +20,9 @@ import { AccountDot } from "../accounts/AccountDot";
 import { useCompose } from "../compose/ComposeProvider";
 import { strings } from "../i18n/strings";
 import { IpcError } from "../ipc/client";
-import { mailOpenLink, mailThreadGet } from "../ipc/mail";
+import { mailAttachmentOpen, mailAttachmentSave, mailOpenLink, mailThreadGet } from "../ipc/mail";
 import type { ComposeMode } from "../ipc/mail";
-import type { MailThread, ThreadAction } from "../ipc/mail";
+import type { MailAttachment, MailThread, ThreadAction } from "../ipc/mail";
 import { Banner } from "../ui/Banner";
 import { Button } from "../ui/Button";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
@@ -72,6 +72,13 @@ export function ThreadReader({
   const [linkError, setLinkError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [riskyFile, setRiskyFile] = useState<{
+    messageId: string;
+    index: number;
+    file: MailAttachment;
+  } | null>(null);
+  const [saving, setSaving] = useState<string | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
   const markedRead = useRef(false);
   const { answer, editDraft } = useCompose();
   const acted = useRef(onActed);
@@ -120,6 +127,34 @@ export function ThreadReader({
       setActionError(e instanceof IpcError ? e.message : strings.mail.actionFailed);
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function saveFile(messageId: string, index: number, file: MailAttachment) {
+    setRiskyFile(null);
+    setSaved(null);
+    setActionError(null);
+    setSaving(`${messageId}-${index}`);
+    try {
+      const done = await mailAttachmentSave(accountId, threadId, messageId, index, file.filename);
+      if (!done.cancelled) setSaved(strings.mail.attachmentSaved(done.filename));
+    } catch (e) {
+      setActionError(e instanceof IpcError ? e.message : strings.mail.actionFailed);
+    } finally {
+      setSaving(null);
+    }
+  }
+
+  async function openFile(messageId: string, index: number, file: MailAttachment) {
+    setSaved(null);
+    setActionError(null);
+    setSaving(`${messageId}-${index}`);
+    try {
+      await mailAttachmentOpen(accountId, threadId, messageId, index, file.filename);
+    } catch (e) {
+      setActionError(e instanceof IpcError ? e.message : strings.mail.actionFailed);
+    } finally {
+      setSaving(null);
     }
   }
 
@@ -203,6 +238,7 @@ export function ThreadReader({
 
       {linkError ? <Banner tone="error">{linkError}</Banner> : null}
       {actionError ? <Banner tone="error">{actionError}</Banner> : null}
+      {saved ? <Banner>{saved}</Banner> : null}
       {state.status === "ready" ? toolbar(state.thread) : null}
 
       {state.status === "loading" ? <LoadingState title={strings.mail.loadingThread} /> : null}
@@ -285,11 +321,36 @@ export function ThreadReader({
                 {m.attachments.length > 0 ? (
                   <ul className="rl-attachments" aria-label={strings.mail.attachments}>
                     {m.attachments.map((a, i) => (
-                      <li key={`${a.filename}-${i}`} className="rl-chip">
-                        <Paperclip size={13} aria-hidden="true" /> {a.filename} · {fileSize(a.size)}
+                      <li key={`${a.filename}-${i}`} className="rl-attachment">
+                        <button
+                          type="button"
+                          className="rl-chip rl-chip--button"
+                          disabled={m.spam || saving !== null}
+                          title={m.spam ? strings.mail.attachmentSpam : undefined}
+                          aria-label={strings.mail.saveAttachment(a.filename)}
+                          onClick={() =>
+                            a.risky
+                              ? setRiskyFile({ messageId: m.id, index: i, file: a })
+                              : void saveFile(m.id, i, a)
+                          }
+                        >
+                          <Paperclip size={13} aria-hidden="true" /> {a.filename} ·{" "}
+                          {fileSize(a.size)}
+                          {saving === `${m.id}-${i}` ? ` · ${strings.mail.savingAttachment}` : ""}
+                        </button>
+                        {a.openable ? (
+                          <button
+                            type="button"
+                            className="rl-chip rl-chip--button"
+                            disabled={m.spam || saving !== null}
+                            aria-label={strings.mail.openAttachment(a.filename)}
+                            onClick={() => void openFile(m.id, i, a)}
+                          >
+                            {strings.mail.openAttachmentShort}
+                          </button>
+                        ) : null}
                       </li>
                     ))}
-                    <li className="rl-body-sm rl-muted">{strings.mail.attachmentsLater}</li>
                   </ul>
                 ) : null}
               </section>
@@ -317,6 +378,16 @@ export function ThreadReader({
         </>
       ) : null}
 
+      <ConfirmDialog
+        open={riskyFile !== null}
+        title={strings.mail.attachmentRiskTitle}
+        description={riskyFile ? strings.mail.attachmentRisk(riskyFile.file.filename) : ""}
+        confirmLabel={strings.mail.attachmentSave}
+        onCancel={() => setRiskyFile(null)}
+        onConfirm={() => {
+          if (riskyFile) void saveFile(riskyFile.messageId, riskyFile.index, riskyFile.file);
+        }}
+      />
       <ConfirmDialog
         open={link !== null}
         title={strings.mail.openLinkTitle}

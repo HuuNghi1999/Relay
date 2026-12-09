@@ -6,6 +6,7 @@ import { IpcError } from "../ipc/client";
 import {
   mailComposePrefill,
   mailDraftDiscard,
+  mailDraftRelease,
   mailDraftOpen,
   mailDraftRecover,
   mailSend,
@@ -99,9 +100,10 @@ export function ComposeProvider({
     async (mode, original) => {
       if (editing !== null || held) throw new Error(strings.compose.finishFirst);
       const { accountId, threadId, messageId } = original;
-      const start = await mailComposePrefill(accountId, threadId, messageId, mode);
+      const base = emptyDraft(accountId);
+      const start = await mailComposePrefill(accountId, threadId, messageId, mode, base.draftKey);
       const draft: Draft = {
-        ...emptyDraft(accountId),
+        ...base,
         ...start,
         // A reply starts empty. A forward shows the message it is passing on.
         body: mode === "forward" ? start.body : "",
@@ -154,14 +156,20 @@ export function ComposeProvider({
     }
   }
 
+  /** Rust holds attached files only while the window is open. */
+  function leave(key: string) {
+    mailDraftRelease(key).catch(() => undefined);
+    setEditing(null);
+  }
+
   /** Closes the window once Gmail has the draft; otherwise it stays open. */
   async function close() {
     if (!editing) return;
-    if (!editing.edited) return setEditing(null);
+    if (!editing.edited) return leave(editing.draftKey);
     setClosing(true);
     const status = await save(editing);
     setClosing(false);
-    if (status === "gmail") setEditing(null);
+    if (status === "gmail") leave(editing.draftKey);
   }
 
   async function discard() {
@@ -176,7 +184,7 @@ export function ComposeProvider({
         return;
       }
     }
-    setEditing(null);
+    leave(editing.draftKey);
   }
 
   /** Back into the compose window: Undo, or fixing a message that failed. */

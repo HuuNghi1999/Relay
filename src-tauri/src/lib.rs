@@ -27,6 +27,8 @@ pub fn run() {
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
+        // Only Rust opens the dialog; no capability gives the page access to it.
+        .plugin(tauri_plugin_dialog::init())
         .manage(lifecycle::LifecycleState::default())
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
@@ -34,6 +36,10 @@ pub fn run() {
             let db = db::Db::open(&data_dir.join("relay.db"))?;
             let initial = tauri::async_runtime::block_on(db.run(|c| settings::load(c)))?;
             app.manage(db.clone());
+            // Files opened from mail do not outlive the run.
+            if let Ok(cache) = app.path().app_cache_dir() {
+                commands::mail::purge_opened(&cache.join("opened"), std::time::Duration::ZERO);
+            }
 
             let oauth = match OAuthConfig::from_build_env() {
                 Some(config) => Some(OAuthClient::new(config)?),
@@ -86,6 +92,11 @@ pub fn run() {
         commands::mail::mail_draft_discard,
         commands::mail::mail_draft_open,
         commands::mail::mail_draft_recover,
+        commands::mail::mail_attachment_save,
+        commands::mail::mail_attachment_open,
+        commands::mail::mail_file_attach,
+        commands::mail::mail_file_remove,
+        commands::mail::mail_draft_release,
         commands::mail::mail_info,
         commands::mail::mail_category_counts,
         commands::mail::mail_open_link,
@@ -121,6 +132,11 @@ pub fn run() {
         commands::mail::mail_draft_discard,
         commands::mail::mail_draft_open,
         commands::mail::mail_draft_recover,
+        commands::mail::mail_attachment_save,
+        commands::mail::mail_attachment_open,
+        commands::mail::mail_file_attach,
+        commands::mail::mail_file_remove,
+        commands::mail::mail_draft_release,
         commands::mail::mail_info,
         commands::mail::mail_category_counts,
         commands::mail::mail_open_link,

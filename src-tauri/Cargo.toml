@@ -36,6 +36,7 @@ tokio = { version = "1.54.1", features = ["net", "io-util", "time", "sync", "rt"
 tauri-plugin-opener = "2.7.3"
 ammonia = "4.2.6"
 encoding_rs = "0.8.44"
+tauri-plugin-dialog = "2.9.0"
 
 # DPAPI, which ties the offline draft copy to the Windows user.
 [target.'cfg(windows)'.dependencies]

@@ -2,13 +2,16 @@
 //! (OPEN_QUESTIONS.md §13), and one account's failure never hides another's mail.
 
 pub mod actions;
+pub mod attachments;
 pub mod compose;
 mod css;
 pub mod drafts;
+pub mod filename;
 mod pacer;
 pub mod parse;
 pub mod recovery;
 pub mod sanitize;
+pub mod staged;
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -527,6 +530,7 @@ impl MailService {
             .await;
         if matches!(result, Ok(SendOutcome::Sent)) {
             handle.closed = true;
+            handle.files.clear();
             if let Some(store) = &self.recovery {
                 store.remove(&request.draft_key);
             }
@@ -580,7 +584,12 @@ impl MailService {
         };
         let thread_id = thread_id.as_deref();
         let draft_id = handle.draft_id.clone().filter(|_| ours);
-        let raw = URL_SAFE_NO_PAD.encode(compose::mime(message, message_id, &threading));
+        let raw = URL_SAFE_NO_PAD.encode(compose::mime(
+            message,
+            message_id,
+            &threading,
+            &handle.files,
+        ));
         self.pacer
             .spend(account_id, cost::SEND, Priority::Now)
             .await;

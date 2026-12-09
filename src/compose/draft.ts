@@ -1,4 +1,4 @@
-import type { MailOutgoing, MailReplyRef } from "../ipc/mail";
+import type { MailFile, MailOutgoing, MailReplyRef } from "../ipc/mail";
 
 /** A message being written. Saved to Gmail Drafts as it changes. */
 export interface Draft {
@@ -17,6 +17,8 @@ export interface Draft {
   /** The history is out of sight, not in `body`. It is still sent. */
   folded: boolean;
   replyTo: MailReplyRef | null;
+  /** Held by Rust until the message goes out; the page only knows names. */
+  files: MailFile[];
   kind: MailOutgoing["kind"];
   /** The user typed something worth asking about before discarding. */
   edited: boolean;
@@ -87,6 +89,7 @@ export const emptyDraft = (accountId: number): Draft => ({
   history: "",
   folded: false,
   replyTo: null,
+  files: [],
   kind: "new",
   edited: false,
   mayHaveSent: false,

@@ -66,3 +66,36 @@ is not stored in the Gmail draft. If several messages are waiting on disk, they 
   "Show original". The duplicate check after a lost answer depends on it.
 - Subjects and body with Vietnamese text and emoji.
 - The quota cost assumed for sending (`src-tauri/src/mail/pacer.rs`) has not been verified.
+
+## M4c, part 1: saving attachments (2026-12-10)
+
+- Each attachment in a message is a button. Rust opens the "Save as" dialog (tauri-plugin-dialog, called only from Rust; no capability gives the page access to it), then fetches the bytes and writes them where the user chose. The bytes are never written anywhere else and never logged.
+- The page sends only account, thread, message, position and the name it showed. Rust looks the attachment up again and refuses if the name no longer matches.
+- Attachments of spam cannot be saved ("Not spam" first), as decided for M4.
+- File names are untrusted: `mail/filename.rs` removes folders, control and direction-override characters, reserved Windows names and trailing dots, and shortens long names keeping the extension. The user can still type another name in the dialog.
+- Types that can run code (exe, scr, bat, js, ps1, docm, ...) ask for confirmation before the dialog opens.
+- After saving, Explorer opens with the file selected.
+- Saved files get the `Zone.Identifier` stream (ZoneId=3, "from the internet"), so Windows warns before running them. Only works on NTFS; failure is ignored.
+- Limit: 50 MB per attachment; quota cost of 40 per download is assumed, like SEND and DRAFT.
+- Not done yet: attaching files when writing, forwarding original attachments, editing drafts that have attachments.
+- To check with a real account: large attachment (> 1 MB, fetched separately), a small one inline, Vietnamese file names, saving over an existing file.
+
+## M4c, part 2: attaching files (2026-12-10)
+
+- **Attach** in the compose window opens the file dialog from Rust. Rust reads the files and holds them in memory (wiped on drop), per draft. The page only sees names and sizes. Nothing is written to disk.
+- Limits: 20 files and 25 MB in all (Gmail's own cap). Names are cleaned the same way as for saving.
+- Messages with files are sent as `multipart/mixed`, with an ASCII `filename` and an RFC 8187 `filename*`, so Vietnamese names survive. File content types are not guessed: picked files go as `application/octet-stream`; files taken from received mail keep their (checked) type.
+- **Forward** now carries the original attachments (spam is still refused). **Edit draft** now works for drafts with attachments: Rust downloads them into the same list.
+- Saving to Gmail Drafts re-uploads the files each time the draft changes. Attaching or removing a file counts as a change and saves after the usual pause.
+- While Gmail cannot be reached the encrypted copy on this computer has the text only. The window warns that the files live only in it, so closing it then loses them. Closing after a successful save, or sending, drops the held files; the Gmail draft keeps them.
+- To check with a real account: a 10–20 MB file (the JSON `raw` endpoint may reject big drafts; if so, the upload endpoint is needed), several files, Vietnamese names, forwarding a message with inline and large attachments, editing a draft that has files, Undo send with files.
+- Not done: guessing content types, drag and drop, inline images, an attachment-size counter.
+
+## M4c: opening attachments (2026-12-10)
+
+- Documents and pictures get an **Open** button next to the chip (pdf, png, jpg, jpeg, gif, webp, bmp, tif, txt, docx, xlsx, pptx). Programs, scripts, macro files, svg, html and archives never do; the check is on the extension of the cleaned name, so `bill.pdf.exe` is refused. Rust checks again, so the page cannot ask for more.
+- The file goes to a folder of its own under the app cache (`opened/<random>/`), marked as downloaded (`Zone.Identifier`), so Word and Excel use Protected View and SmartScreen still applies. It is handed to the program Windows picks for that type.
+- Old files there are removed at start and on each open (older than an hour); one still open in a viewer stays until a later run.
+- Spam attachments cannot be opened, as with saving.
+- Still the user's choice, not ours: what the viewer does with the file once it is open.
+- csv is not openable (a spreadsheet would read its cells as formulas). If Windows cannot write the "downloaded" mark (for example the cache is not on NTFS), the file is not opened, because Protected View would not apply.

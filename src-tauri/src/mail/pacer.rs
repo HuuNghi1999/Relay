@@ -21,6 +21,8 @@ pub mod cost {
     pub const SEND: u32 = 100;
     /// Saving, listing or deleting a draft. Assumed, like `SEND`.
     pub const DRAFT: u32 = 40;
+    /// Downloading one attachment. Assumed, like `SEND`.
+    pub const ATTACHMENT: u32 = 40;
 }
 
 const WINDOW: Duration = Duration::from_secs(60);
