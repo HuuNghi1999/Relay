@@ -226,20 +226,24 @@ export function ThreadReader({
 
   return (
     <article className="rl-reader">
-      <div className="rl-reader__bar">
-        <Button variant="ghost" icon={<ArrowLeft size={16} />} onClick={onBack}>
-          {strings.mail.back}
-        </Button>
-        <span className="rl-account-label rl-body-sm rl-muted">
-          <AccountDot accountId={accountId} />
-          {accountEmail}
-        </span>
+      {/* Stays in view while a long message scrolls under it. */}
+      <div className="rl-reader__sticky">
+        <div className="rl-reader__bar">
+          <Button variant="ghost" icon={<ArrowLeft size={16} />} onClick={onBack}>
+            {strings.mail.back}
+          </Button>
+          <span className="rl-account-label rl-body-sm rl-muted">
+            <AccountDot accountId={accountId} />
+            {accountEmail}
+          </span>
+        </div>
+
+        {state.status === "ready" ? toolbar(state.thread) : null}
       </div>
 
       {linkError ? <Banner tone="error">{linkError}</Banner> : null}
       {actionError ? <Banner tone="error">{actionError}</Banner> : null}
       {saved ? <Banner>{saved}</Banner> : null}
-      {state.status === "ready" ? toolbar(state.thread) : null}
 
       {state.status === "loading" ? <LoadingState title={strings.mail.loadingThread} /> : null}
       {state.status === "failed" ? (

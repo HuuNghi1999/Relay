@@ -13,10 +13,12 @@ interface MailViewProps {
   mailbox: MailboxRef;
   title: string;
   selection: Selection;
+  /** Changes when the mailbox is chosen again: the open message closes. */
+  reset: number;
   onMailChanged: () => void;
 }
 
-export function MailView({ mailbox, title, selection, onMailChanged }: MailViewProps) {
+export function MailView({ mailbox, title, selection, reset, onMailChanged }: MailViewProps) {
   const { phase, accounts, signInAvailable, openConnect, reload } = useAccounts();
   const current = accounts.find((a) => a.id === selection) ?? null;
 
@@ -88,7 +90,7 @@ export function MailView({ mailbox, title, selection, onMailChanged }: MailViewP
         </>
       ) : (
         <MailboxPane
-          key={`${selection}:${JSON.stringify(mailbox)}`}
+          key={`${selection}:${JSON.stringify(mailbox)}:${reset}`}
           selection={selection}
           mailbox={mailbox}
           title={title}

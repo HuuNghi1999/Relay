@@ -6,7 +6,7 @@ import { ComposeProvider } from "./compose/ComposeProvider";
 import { strings } from "./i18n/strings";
 import { useMailInfo } from "./mail/useMailInfo";
 import { MailView } from "./shell/MailView";
-import { DEFAULT_VIEW, mailboxLabel } from "./shell/navigation";
+import { DEFAULT_VIEW, mailboxLabel, sameView } from "./shell/navigation";
 import type { View } from "./shell/navigation";
 import { SettingsView } from "./shell/SettingsView";
 import { Sidebar } from "./shell/Sidebar";
@@ -25,6 +25,8 @@ export default function App() {
   // Bumped after a mail action so the sidebar count is read again.
   const [mailTick, setMailTick] = useState(0);
   const mailChanged = () => setMailTick((n) => n + 1);
+  // Choosing the mailbox already shown goes back to its list.
+  const [listResets, setListResets] = useState(0);
   // A removed account falls back to the combined view.
   const current = accounts.find((a) => a.id === chosen) ?? null;
   const selection: Selection = current ? current.id : "all";
@@ -41,6 +43,11 @@ export default function App() {
   // A label belongs to one account; after switching away, show the inbox.
   const shown: View = view.kind === "label" && view.accountId !== selection ? DEFAULT_VIEW : view;
 
+  function navigate(next: View) {
+    if (sameView(next, shown)) setListResets((n) => n + 1);
+    setView(next);
+  }
+
   return (
     <ComposeProvider defaultAccountId={current?.id ?? null}>
       <div className="rl-app">
@@ -53,7 +60,7 @@ export default function App() {
           <Sidebar
             view={shown}
             info={info}
-            onNavigate={setView}
+            onNavigate={navigate}
             collapsed={collapsed}
             onToggleCollapsed={() => setCollapsed((c) => !c)}
             showDiagnostics={Diagnostics !== null}
@@ -64,6 +71,7 @@ export default function App() {
             {shown.kind === "mailbox" ? (
               <MailView
                 mailbox={{ kind: shown.id }}
+                reset={listResets}
                 title={mailboxLabel(shown.id)}
                 onMailChanged={mailChanged}
                 selection={selection}
@@ -72,6 +80,7 @@ export default function App() {
             {shown.kind === "label" ? (
               <MailView
                 mailbox={{ kind: "label", id: shown.id }}
+                reset={listResets}
                 title={shown.name}
                 onMailChanged={mailChanged}
                 selection={selection}

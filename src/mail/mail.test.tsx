@@ -511,6 +511,22 @@ describe("reading", () => {
     expect(screen.queryByRole("button", { name: "Load images" })).not.toBeInTheDocument();
   });
 
+  it("returns to the list when the mailbox that is shown is chosen again", async () => {
+    await open();
+    await userEvent.click(screen.getByRole("button", { name: /^Inbox/, current: "page" }));
+    expect(await screen.findByRole("button", { name: /Subject b/ })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("region", { name: "Message from Your Bank" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps the way back and the actions in a bar that stays in view", async () => {
+    await open();
+    const sticky = screen.getByRole("button", { name: "Back" }).closest(".rl-reader__sticky");
+    expect(sticky).not.toBeNull();
+    expect(sticky).toContainElement(screen.getByRole("toolbar", { name: "Conversation actions" }));
+  });
+
   it("returns to the list", async () => {
     await open();
     await userEvent.click(screen.getByRole("button", { name: "Back" }));

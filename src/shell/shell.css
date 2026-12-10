@@ -892,6 +892,18 @@
   gap: var(--rl-gutter-sm);
   padding: var(--rl-gutter-md) var(--rl-gutter-lg);
 }
+.rl-reader__sticky {
+  position: sticky;
+  top: calc(-1 * var(--rl-gutter-md));
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: var(--rl-gutter-sm);
+  margin: calc(-1 * var(--rl-gutter-md)) calc(-1 * var(--rl-gutter-lg)) 0;
+  padding: var(--rl-gutter-sm) var(--rl-gutter-lg);
+  border-bottom: 1px solid var(--rl-outline-variant);
+  background: var(--rl-surface);
+}
 .rl-reader__bar {
   display: flex;
   align-items: center;
