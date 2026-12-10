@@ -1,12 +1,12 @@
-import { KeyRound, MailX, Search } from "lucide-react";
+import { KeyRound, MailX } from "lucide-react";
 import { useAccounts } from "../accounts/AccountsProvider";
 import type { Selection } from "../accounts/selection";
 import { strings } from "../i18n/strings";
 import type { MailboxRef } from "../ipc/mail";
 import { MailboxPane } from "../mail/MailboxPane";
+import { SearchBar } from "../mail/SearchBar";
 import { Button } from "../ui/Button";
 import { EmptyState, ErrorState, LoadingState } from "../ui/StateView";
-import { TextInput } from "../ui/TextInput";
 
 /** Mail area: account states that block reading, otherwise the mailbox. */
 interface MailViewProps {
@@ -15,10 +15,23 @@ interface MailViewProps {
   selection: Selection;
   /** Changes when the mailbox is chosen again: the open message closes. */
   reset: number;
+  /** The query whose results are showing, if any. */
+  search: string | null;
+  onSearch: (query: string) => void;
+  onClearSearch: () => void;
   onMailChanged: () => void;
 }
 
-export function MailView({ mailbox, title, selection, reset, onMailChanged }: MailViewProps) {
+export function MailView({
+  mailbox,
+  title,
+  selection,
+  reset,
+  search,
+  onSearch,
+  onClearSearch,
+  onMailChanged,
+}: MailViewProps) {
   const { phase, accounts, signInAvailable, openConnect, reload } = useAccounts();
   const current = accounts.find((a) => a.id === selection) ?? null;
 
@@ -70,13 +83,11 @@ export function MailView({ mailbox, title, selection, reset, onMailChanged }: Ma
   return (
     <section className="rl-main" aria-label={title}>
       <div className="rl-main__bar">
-        <TextInput
-          label={strings.mail.searchPlaceholder}
-          placeholder={strings.mail.searchPlaceholder}
-          leadingIcon={<Search size={16} aria-hidden="true" />}
-          shortcut="/"
-          disabled
-          title={strings.mail.searchDisabled}
+        <SearchBar
+          active={search !== null}
+          disabled={blocked !== null}
+          onSearch={onSearch}
+          onClear={onClearSearch}
         />
       </div>
       {blocked ? (

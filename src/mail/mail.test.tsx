@@ -782,6 +782,134 @@ describe("conversation actions", () => {
   });
 });
 
+describe("search", () => {
+  const box = () => screen.getByRole("textbox", { name: "Search mail" });
+
+  async function search(text: string) {
+    renderApp();
+    await screen.findByRole("button", { name: /Subject a/ });
+    await userEvent.type(box(), text);
+    await userEvent.click(screen.getByRole("button", { name: "Search" }));
+  }
+
+  it("asks every account and says where it searched and what for", async () => {
+    await search("from:sarah");
+    const mailbox = { kind: "search", query: "from:sarah" };
+    await waitFor(() => expect(mailIpc.mailThreadsList).toHaveBeenCalledWith(1, mailbox, null));
+    expect(mailIpc.mailThreadsList).toHaveBeenCalledWith(2, mailbox, null);
+    expect(await screen.findByRole("heading", { name: "Search results" })).toBeInTheDocument();
+    expect(screen.getByText("Gmail search in All accounts: from:sarah")).toBeInTheDocument();
+    expect(screen.getByText(/Use subject: or from: to narrow it./)).toBeInTheDocument();
+    // Every result names its account.
+    expect(screen.getByRole("button", { name: /Subject a/ })).toHaveTextContent(
+      "user1@example.test",
+    );
+  });
+
+  it("adds the filters that are switched on to the query", async () => {
+    renderApp();
+    await screen.findByRole("button", { name: /Subject a/ });
+    await userEvent.click(screen.getByRole("button", { name: "Unread" }));
+    await userEvent.click(screen.getByRole("button", { name: "Has attachment" }));
+    await userEvent.type(box(), "invoice{Enter}");
+    await waitFor(() =>
+      expect(mailIpc.mailThreadsList).toHaveBeenCalledWith(
+        1,
+        { kind: "search", query: "invoice is:unread has:attachment" },
+        null,
+      ),
+    );
+  });
+
+  it("keeps the typed words when a filter is switched on after searching", async () => {
+    await search("invoice");
+    await screen.findByRole("heading", { name: "Search results" });
+    expect(box()).toHaveValue("invoice");
+    await userEvent.click(screen.getByRole("button", { name: "Unread" }));
+    await waitFor(() =>
+      expect(mailIpc.mailThreadsList).toHaveBeenCalledWith(
+        1,
+        { kind: "search", query: "invoice is:unread" },
+        null,
+      ),
+    );
+    expect(box()).toHaveValue("invoice");
+  });
+
+  it("does not search for nothing", async () => {
+    renderApp();
+    await screen.findByRole("button", { name: /Subject a/ });
+    expect(screen.getByRole("button", { name: "Search" })).toBeDisabled();
+    await userEvent.type(box(), "   {Enter}");
+    expect(vi.mocked(mailIpc.mailThreadsList).mock.calls.some(([, m]) => m.kind === "search")).toBe(
+      false,
+    );
+  });
+
+  it("only searches the chosen account", async () => {
+    renderApp();
+    await screen.findByRole("button", { name: /Subject a/ });
+    await userEvent.click(screen.getByRole("button", { name: /Switch Gmail account|All Inboxes/ }));
+    await userEvent.click(await screen.findByRole("menuitemradio", { name: /user2@example.test/ }));
+    await userEvent.type(box(), "x{Enter}");
+    expect(await screen.findByText("Gmail search in user2@example.test: x")).toBeInTheDocument();
+    const searched = vi
+      .mocked(mailIpc.mailThreadsList)
+      .mock.calls.filter(([, m]) => m.kind === "search")
+      .map(([id]) => id);
+    expect(searched).toEqual([2]);
+  });
+
+  it("says when nothing matches", async () => {
+    vi.mocked(mailIpc.mailThreadsList).mockImplementation((_, m) =>
+      Promise.resolve(page({ threads: m.kind === "search" ? [] : [row(1, "a")] })),
+    );
+    await search("zzz");
+    expect(await screen.findByText("No conversations match this search.")).toBeInTheDocument();
+  });
+
+  it("shows what failed and keeps the other account's results", async () => {
+    vi.mocked(mailIpc.mailThreadsList).mockImplementation((id, m) =>
+      m.kind !== "search"
+        ? Promise.resolve(page({ threads: [row(1, "a")] }))
+        : id === 2
+          ? Promise.reject(new IpcError("network_unavailable", "offline"))
+          : Promise.resolve(page({ threads: [row(1, "hit")] })),
+    );
+    await search("anything");
+    expect(await screen.findByRole("button", { name: /Subject hit/ })).toBeInTheDocument();
+    expect(screen.queryByText("No conversations match this search.")).not.toBeInTheDocument();
+  });
+
+  it("clears with the button or Escape and goes back to the mailbox", async () => {
+    await search("from:sarah");
+    await screen.findByRole("heading", { name: "Search results" });
+    await userEvent.click(screen.getByRole("button", { name: "Clear" }));
+    expect(await screen.findByRole("heading", { name: "Inbox" })).toBeInTheDocument();
+    expect(box()).toHaveValue("");
+
+    await userEvent.type(box(), "again{Enter}");
+    await screen.findByRole("heading", { name: "Search results" });
+    await userEvent.keyboard("{Escape}");
+    expect(await screen.findByRole("heading", { name: "Inbox" })).toBeInTheDocument();
+  });
+
+  it("ends the search when another mailbox is chosen", async () => {
+    await search("from:sarah");
+    await screen.findByRole("heading", { name: "Search results" });
+    await userEvent.click(screen.getByRole("button", { name: "Sent" }));
+    expect(await screen.findByRole("heading", { name: "Sent" })).toBeInTheDocument();
+    expect(box()).toHaveValue("");
+  });
+
+  it("jumps to the box with the slash key", async () => {
+    renderApp();
+    await screen.findByRole("button", { name: /Subject a/ });
+    await userEvent.keyboard("/");
+    expect(box()).toHaveFocus();
+  });
+});
+
 describe("helpers", () => {
   it("assigns a stable colour slot that wraps after the last colour", () => {
     expect([1, 2, 3, 4, 5, 6].map(accountColorSlot)).toEqual([1, 2, 3, 4, 5, 6]);

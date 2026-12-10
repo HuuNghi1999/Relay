@@ -176,6 +176,21 @@
   border-bottom: 1px solid var(--rl-outline-variant);
   background: var(--rl-surface);
 }
+.rl-search {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--rl-gutter-xs);
+}
+.rl-search__filters {
+  display: flex;
+  gap: var(--rl-gutter-xs);
+}
+.rl-chip--button[aria-pressed="true"] {
+  background: var(--rl-secondary-container);
+  border-color: var(--rl-primary);
+}
 .rl-main__bar .rl-input {
   flex: 1;
   max-width: 560px;

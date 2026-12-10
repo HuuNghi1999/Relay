@@ -88,6 +88,8 @@ Acceptance:
 
 ## M5 — Search and local cache
 
+Progress: M5a (search on Gmail's servers) is built; local search and the cache are not. See `docs/M5_NOTES.md`.
+
 Goals:
 - Gmail server search.
 - Search filters and Gmail-style operators.

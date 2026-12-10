@@ -4,6 +4,7 @@ import { ConnectDialog } from "./accounts/ConnectDialog";
 import type { Selection } from "./accounts/selection";
 import { ComposeProvider } from "./compose/ComposeProvider";
 import { strings } from "./i18n/strings";
+import type { MailboxRef } from "./ipc/mail";
 import { useMailInfo } from "./mail/useMailInfo";
 import { MailView } from "./shell/MailView";
 import { DEFAULT_VIEW, mailboxLabel, sameView } from "./shell/navigation";
@@ -21,6 +22,8 @@ export default function App() {
   const [view, setView] = useState<View>(DEFAULT_VIEW);
   const [collapsed, setCollapsed] = useState(false);
   const [chosen, setChosen] = useState<Selection>("all");
+  // A Gmail search showing its results, as typed. Leaving the mailbox ends it.
+  const [search, setSearch] = useState<string | null>(null);
   const { accounts } = useAccounts();
   // Bumped after a mail action so the sidebar count is read again.
   const [mailTick, setMailTick] = useState(0);
@@ -43,8 +46,22 @@ export default function App() {
   // A label belongs to one account; after switching away, show the inbox.
   const shown: View = view.kind === "label" && view.accountId !== selection ? DEFAULT_VIEW : view;
 
+  // One element for every mailbox and for search, so the search box keeps its
+  // text and focus while results come and go.
+  let reading: { mailbox: MailboxRef; title: string } | null = null;
+  if (shown.kind === "mailbox" || shown.kind === "label") {
+    if (search !== null) {
+      reading = { mailbox: { kind: "search", query: search }, title: strings.search.results };
+    } else if (shown.kind === "mailbox") {
+      reading = { mailbox: { kind: shown.id }, title: mailboxLabel(shown.id) };
+    } else {
+      reading = { mailbox: { kind: "label", id: shown.id }, title: shown.name };
+    }
+  }
+
   function navigate(next: View) {
     if (sameView(next, shown)) setListResets((n) => n + 1);
+    setSearch(null);
     setView(next);
   }
 
@@ -68,20 +85,14 @@ export default function App() {
             onSelect={setChosen}
           />
           <main className="rl-main">
-            {shown.kind === "mailbox" ? (
+            {reading ? (
               <MailView
-                mailbox={{ kind: shown.id }}
+                mailbox={reading.mailbox}
                 reset={listResets}
-                title={mailboxLabel(shown.id)}
-                onMailChanged={mailChanged}
-                selection={selection}
-              />
-            ) : null}
-            {shown.kind === "label" ? (
-              <MailView
-                mailbox={{ kind: "label", id: shown.id }}
-                reset={listResets}
-                title={shown.name}
+                title={reading.title}
+                search={search}
+                onSearch={setSearch}
+                onClearSearch={() => setSearch(null)}
                 onMailChanged={mailChanged}
                 selection={selection}
               />

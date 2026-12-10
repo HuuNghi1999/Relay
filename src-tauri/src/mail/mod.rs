@@ -56,11 +56,33 @@ pub enum Mailbox {
     Trash,
     /// A user label; belongs to one account.
     Label(String),
+    /// What the user typed, in Gmail's search syntax. See `search_query`.
+    Search(String),
     /// One Inbox tab. Mail of `hidden` tabs is shown under Primary.
     Category {
         category: InboxCategory,
         hidden: Vec<InboxCategory>,
     },
+}
+
+/// Longest search accepted.
+const MAX_SEARCH_CHARS: usize = 500;
+
+/// A typed search, checked. It goes to Google as written; it is never logged.
+pub fn search_query(text: &str) -> Result<String, AppError> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Err(AppError::InvalidInput("Type something to search for."));
+    }
+    if text.chars().count() > MAX_SEARCH_CHARS {
+        return Err(AppError::InvalidInput("That search is too long."));
+    }
+    if text.chars().any(char::is_control) {
+        return Err(AppError::InvalidInput(
+            "The search contains a character that cannot be used.",
+        ));
+    }
+    Ok(text.to_owned())
 }
 
 impl Mailbox {
@@ -87,6 +109,14 @@ impl Mailbox {
             Mailbox::Snoozed => q.search = Some("in:snoozed".into()),
             Mailbox::Archive => q.search = Some("-in:inbox -in:sent -in:drafts".into()),
             Mailbox::Label(id) => label(&mut q, id),
+            Mailbox::Search(text) => {
+                q.search = Some(text.clone());
+                // Like Gmail's own box: Spam and Trash only when asked for.
+                let lower = text.to_ascii_lowercase();
+                q.include_spam_trash = ["in:spam", "in:trash", "in:anywhere"]
+                    .iter()
+                    .any(|operator| lower.contains(operator));
+            }
             Mailbox::Category { category, hidden } => {
                 label(&mut q, "INBOX");
                 q.search = match category {

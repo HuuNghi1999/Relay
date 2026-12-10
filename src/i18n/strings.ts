@@ -40,6 +40,20 @@ export const strings = {
     allInboxes: "All Inboxes",
     accountCount: (n: number) => (n === 1 ? "1 account" : `${n} accounts`),
   },
+  search: {
+    label: "Search mail",
+    filters: "Search filters",
+    search: "Search",
+    clear: "Clear",
+    unread: "Unread",
+    attachment: "Has attachment",
+    results: "Search results",
+    allAccounts: "All accounts",
+    /** Says where the search ran and what was asked. */
+    scope: (where: string, query: string) => `Gmail search in ${where}: ${query}`,
+    noResults: "No conversations match this search.",
+    hint: "Gmail looks for words anywhere in a conversation, including older and quoted messages. Use subject: or from: to narrow it.",
+  },
   mail: {
     searchPlaceholder: "Search mail, senders, or labels…",
     searchDisabled: "Search is available once an account is connected",

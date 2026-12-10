@@ -880,3 +880,89 @@ async fn a_forward_carries_the_original_files_but_spam_is_refused() {
             .is_err()
     );
 }
+
+fn thread_lists(server: &TestServer) -> Vec<String> {
+    server
+        .requests()
+        .into_iter()
+        .filter(|r| r.starts_with("GET /gmail/threads?"))
+        .map(|r| r.lines().next().unwrap_or_default().to_owned())
+        .collect()
+}
+
+#[tokio::test]
+async fn a_search_asks_every_account_or_only_the_chosen_one() {
+    let f = fixture(false).await;
+    let found = f
+        .mail
+        .list(
+            Scope::All,
+            Mailbox::Search("from:sarah has:attachment".into()),
+            None,
+        )
+        .await
+        .unwrap();
+    let owners: Vec<i64> = found.threads.iter().map(|t| t.account_id).collect();
+    assert!(
+        owners.contains(&f.a) && owners.contains(&f.b),
+        "each result names its account"
+    );
+    let asked = thread_lists(&f.server);
+    assert_eq!(asked.len(), 2);
+    assert!(
+        asked
+            .iter()
+            .all(|l| l.contains("q=from%3Asarah+has%3Aattachment"))
+    );
+    assert!(
+        asked.iter().all(|l| !l.contains("includeSpamTrash")),
+        "spam and trash stay out"
+    );
+
+    let before = thread_lists(&f.server).len();
+    let one = f
+        .mail
+        .list(Scope::Account(f.b), Mailbox::Search("invoice".into()), None)
+        .await
+        .unwrap();
+    assert!(one.threads.iter().all(|t| t.account_id == f.b));
+    assert_eq!(thread_lists(&f.server).len(), before + 1);
+}
+
+#[tokio::test]
+async fn searching_for_spam_or_trash_asks_for_them() {
+    let f = fixture(false).await;
+    for text in ["in:spam bank", "IN:TRASH", "in:anywhere x"] {
+        f.mail
+            .list(Scope::Account(f.a), Mailbox::Search(text.into()), None)
+            .await
+            .unwrap();
+    }
+    let asked = thread_lists(&f.server);
+    assert_eq!(asked.len(), 3);
+    assert!(asked.iter().all(|l| l.contains("includeSpamTrash=true")));
+}
+
+#[tokio::test]
+async fn a_failing_account_does_not_hide_the_other_accounts_results() {
+    let f = fixture(true).await;
+    let found = f
+        .mail
+        .list(Scope::All, Mailbox::Search("anything".into()), None)
+        .await
+        .unwrap();
+    assert!(found.threads.iter().all(|t| t.account_id == f.a));
+    assert!(!found.threads.is_empty());
+    assert_eq!(found.failures.len(), 1);
+    assert_eq!(found.failures[0].account_id, f.b);
+}
+
+#[test]
+fn a_typed_search_is_checked_before_it_is_sent() {
+    assert_eq!(search_query("  from:ann  ").unwrap(), "from:ann");
+    assert!(search_query("   ").is_err());
+    assert!(search_query(&"a".repeat(501)).is_err());
+    assert!(search_query(&"a".repeat(500)).is_ok());
+    assert!(search_query("a\r\nb").is_err());
+    assert!(search_query("hóa đơn").is_ok());
+}

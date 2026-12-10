@@ -244,9 +244,24 @@ export function MailboxPane({ selection, mailbox, title, onMailChanged }: Mailbo
       ) : (
         <>
           <div className="rl-main__header rl-main__header--spread">
-            <h1 className="rl-headline-md" style={{ margin: 0 }}>
-              {title}
-            </h1>
+            <div>
+              <h1 className="rl-headline-md" style={{ margin: 0 }}>
+                {title}
+              </h1>
+              {mailbox.kind === "search" ? (
+                <>
+                  <p className="rl-body-sm rl-muted" style={{ margin: 0 }}>
+                    {strings.search.scope(
+                      accountId === null ? strings.search.allAccounts : emailOf(accountId),
+                      mailbox.query,
+                    )}
+                  </p>
+                  <p className="rl-body-sm rl-muted" style={{ margin: 0 }}>
+                    {strings.search.hint}
+                  </p>
+                </>
+              ) : null}
+            </div>
             <div className="rl-main__tools">
               {isInbox ? (
                 <div className="rl-segmented" role="group" aria-label={strings.inbox.layout}>

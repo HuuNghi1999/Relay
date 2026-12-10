@@ -136,7 +136,12 @@ export function ThreadsPanel({
           {rows.length === 0 ? (
             // Never call a mailbox empty while an account is still outstanding.
             state.page.failures.length + state.pending.length + state.late.length === 0 ? (
-              <EmptyState icon={<Inbox size={20} />} title={strings.mail.emptyMailbox} />
+              <EmptyState
+                icon={<Inbox size={20} />}
+                title={
+                  mailbox.kind === "search" ? strings.search.noResults : strings.mail.emptyMailbox
+                }
+              />
             ) : null
           ) : (
             <ThreadList

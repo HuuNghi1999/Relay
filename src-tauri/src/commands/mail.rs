@@ -37,6 +37,10 @@ pub enum MailboxRef {
         category: InboxCategory,
         hidden: Vec<InboxCategory>,
     },
+    /// Gmail's own search, on the server.
+    Search {
+        query: String,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -201,6 +205,7 @@ fn mailbox(value: MailboxRef) -> Result<mail::Mailbox, AppError> {
             mail::Mailbox::Label(id)
         }
         MailboxRef::Category { category, hidden } => mail::Mailbox::Category { category, hidden },
+        MailboxRef::Search { query } => mail::Mailbox::Search(mail::search_query(&query)?),
     })
 }
 
