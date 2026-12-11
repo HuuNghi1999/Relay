@@ -88,7 +88,7 @@ Acceptance:
 
 ## M5 — Search and local cache
 
-Progress: M5a (search on Gmail's servers) is built; local search and the cache are not. See `docs/M5_NOTES.md`.
+Progress: M5a (search on Gmail's servers) and M5b (protected local copy, search on this device, size limit, clearing) are built. Reading from the copy while offline and background download wait for M6. See `docs/M5_NOTES.md`.
 
 Goals:
 - Gmail server search.

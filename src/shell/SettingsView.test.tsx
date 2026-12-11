@@ -39,6 +39,7 @@ describe("SettingsView appearance", () => {
       loadRemoteImages: false,
       undoSendSeconds: 10,
       afterSave: "show",
+      cacheLimitMb: 500,
     });
     renderSettings("system");
     await userEvent.click(screen.getByRole("radio", { name: /Light mode/ }));

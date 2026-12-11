@@ -3,6 +3,7 @@
 
 pub mod actions;
 pub mod attachments;
+pub mod cache;
 pub mod compose;
 mod css;
 pub mod drafts;
@@ -58,6 +59,8 @@ pub enum Mailbox {
     Label(String),
     /// What the user typed, in Gmail's search syntax. See `search_query`.
     Search(String),
+    /// Words searched in the copies kept on this device. Gmail is not asked.
+    Local(String),
     /// One Inbox tab. Mail of `hidden` tabs is shown under Primary.
     Category {
         category: InboxCategory,
@@ -117,6 +120,8 @@ impl Mailbox {
                     .iter()
                     .any(|operator| lower.contains(operator));
             }
+            // Answered from the local cache; never sent to Gmail.
+            Mailbox::Local(_) => {}
             Mailbox::Category { category, hidden } => {
                 label(&mut q, "INBOX");
                 q.search = match category {
@@ -278,6 +283,8 @@ pub struct MailService {
     drafts: Mutex<HashMap<String, Arc<tokio::sync::Mutex<drafts::Handle>>>>,
     /// Absent in tests that do not need it.
     recovery: Option<recovery::RecoveryStore>,
+    /// Absent when mail cannot be kept protected (and in most tests).
+    local: Option<Arc<cache::LocalCache>>,
 }
 
 impl MailService {
@@ -291,7 +298,18 @@ impl MailService {
             sends: Mutex::default(),
             drafts: Mutex::default(),
             recovery: None,
+            local: None,
         }
+    }
+
+    /// Keeps what is seen, sealed, so it can be searched on this device.
+    pub fn with_cache(mut self, local: Arc<cache::LocalCache>) -> Self {
+        self.local = Some(local);
+        self
+    }
+
+    pub fn local_cache(&self) -> Option<&Arc<cache::LocalCache>> {
+        self.local.as_ref()
     }
 
     /// Where messages Gmail could not take are kept until it does.
@@ -356,6 +374,9 @@ impl MailService {
                 "Choose one account to view a label.",
             ));
         }
+        if let Mailbox::Local(text) = &mailbox {
+            return self.list_local(scope, text).await;
+        }
         let (accounts, mut failures) = self.targets(scope).await?;
         let mut tasks = JoinSet::new();
         for account in accounts {
@@ -407,6 +428,35 @@ impl MailService {
                 .then_with(|| (a.account_id, &a.id).cmp(&(b.account_id, &b.id)))
         });
         Ok(page)
+    }
+
+    /// Words searched in what this device kept. No page after the first.
+    async fn list_local(&self, scope: Scope, text: &str) -> Result<Page, AppError> {
+        let Some(local) = &self.local else {
+            return Err(AppError::InvalidInput(
+                "Local search is not available on this device.",
+            ));
+        };
+        let accounts: Vec<i64> = self
+            .accounts
+            .list()
+            .await?
+            .into_iter()
+            .filter(|a| match scope {
+                Scope::All => a.include_in_all_inboxes,
+                Scope::Account(id) => a.id == id,
+            })
+            .map(|a| a.id)
+            .collect();
+        if let Scope::Account(id) = scope
+            && !accounts.contains(&id)
+        {
+            return Err(AppError::InvalidInput("Unknown account."));
+        }
+        Ok(Page {
+            threads: local.search(&accounts, text)?,
+            ..Page::default()
+        })
     }
 
     async fn list_account(
@@ -462,6 +512,10 @@ impl MailService {
             let summary = joined.map_err(|e| AppError::Internal(format!("thread task: {e}")))??;
             threads.extend(summary);
         }
+        if let Some(local) = &self.local {
+            // Best effort: a failure here never hides mail that was fetched.
+            let _ = local.store_rows(&threads).await;
+        }
         Ok((threads, list.next_page_token))
     }
 
@@ -490,6 +544,11 @@ impl MailService {
                     })
                     .await?;
                 self.remember(key, thread.clone());
+                if let Some(local) = &self.local
+                    && let Some(row) = summarize(account_id, &thread, "")
+                {
+                    let _ = local.store_opened(&row, &thread_text(&thread)).await;
+                }
                 thread
             }
         };
@@ -680,6 +739,9 @@ impl MailService {
         let key = (account_id, thread_id.to_owned());
         self.lock_cache().retain(|(k, _)| *k != key);
         self.lock_summaries().remove(&key);
+        if let Some(local) = &self.local {
+            local.forget_thread_later(account_id, &key.1);
+        }
     }
 
     /// The account to send from, which must be signed in.
@@ -858,6 +920,9 @@ impl MailService {
             actions::apply(thread, message, add, remove);
         }
         self.lock_summaries().remove(&key);
+        if let Some(local) = &self.local {
+            local.forget_thread_later(account_id, thread_id);
+        }
         Ok(())
     }
 
@@ -983,6 +1048,9 @@ impl MailService {
         }
         self.lock_cache().retain(|((id, _), _)| *id != account_id);
         self.lock_summaries().retain(|(id, _), _| *id != account_id);
+        if let Some(local) = &self.local {
+            local.forget_account(account_id);
+        }
     }
 
     fn lock_summaries(
@@ -1039,6 +1107,24 @@ impl MailService {
             cache.pop_front();
         }
     }
+}
+
+/// The words of every message, for the local copy. Nothing here is logged.
+fn thread_text(thread: &Thread) -> String {
+    let mut text = String::new();
+    for message in &thread.messages {
+        let content = parse::content(&message.payload);
+        let words = match (&content.text, &content.html) {
+            (Some(text), _) => text.clone(),
+            (None, Some(html)) => compose::html_to_text(html),
+            (None, None) => unescape(&message.snippet),
+        };
+        if !text.is_empty() {
+            text.push('\n');
+        }
+        text.push_str(&words);
+    }
+    text
 }
 
 fn date_ms(message: &Message) -> i64 {

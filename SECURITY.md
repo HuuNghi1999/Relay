@@ -46,7 +46,8 @@ Some Gmail scopes, especially those allowing access to message content, may trig
 - Attachments (M4c) are saved only where the user picks in a dialog that Rust opens; Rust writes the bytes and marks the file as from the internet (Zone.Identifier). Names are sanitised, risky types are confirmed, and spam attachments are refused.
 - Files being attached are read by Rust and held only in memory until the message is sent or the window closes; they are never written to disk here (the encrypted offline copy has text only).
 - Opening an attachment is limited to documents and pictures. The file is written to its own folder under the app cache, marked as downloaded (Zone.Identifier), and cleaned up later; executables, scripts, macro files, svg and html are never opened from Relay.
-- Provide a clear cache deletion flow.
+- Mail seen in the app is kept in `mail_cache` (M5b) only as AES-256-GCM output, bound to its account and conversation. The key is random and sealed with DPAPI in its own file, so it protects against other Windows users and a copied disk, not against a program running as the same user. The search index is in memory only. Spam and Trash are never kept. Tests check that no readable text reaches the disk, that moved entries and other keys fail, and that the key file does not hold the key. If the key cannot be protected, nothing is kept.
+- Provide a clear cache deletion flow. Settings → Storage clears the copy (after asking), sets the size limit or turns it off; Gmail is never touched.
 - Keep per-account cache ownership explicit.
 - Ensure removing an account cannot accidentally delete another account's cache.
 

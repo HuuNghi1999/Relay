@@ -396,7 +396,7 @@ fn prefixed(prefix: &str, subject: &str) -> String {
 }
 
 /// The words of an HTML body, with a line break where a block ends.
-fn html_to_text(html: &str) -> String {
+pub(super) fn html_to_text(html: &str) -> String {
     let mut marked = String::with_capacity(html.len());
     let mut rest = html;
     while let Some(start) = rest.find('<') {

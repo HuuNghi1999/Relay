@@ -41,6 +41,10 @@ pub enum MailboxRef {
     Search {
         query: String,
     },
+    /// Words searched in the copies kept on this device.
+    Local {
+        query: String,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -206,6 +210,7 @@ fn mailbox(value: MailboxRef) -> Result<mail::Mailbox, AppError> {
         }
         MailboxRef::Category { category, hidden } => mail::Mailbox::Category { category, hidden },
         MailboxRef::Search { query } => mail::Mailbox::Search(mail::search_query(&query)?),
+        MailboxRef::Local { query } => mail::Mailbox::Local(mail::search_query(&query)?),
     })
 }
 

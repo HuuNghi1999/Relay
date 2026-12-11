@@ -20,6 +20,7 @@ const base: Settings = {
   loadRemoteImages: false,
   undoSendSeconds: 10,
   afterSave: "show",
+  cacheLimitMb: 500,
 };
 
 function renderPanel() {

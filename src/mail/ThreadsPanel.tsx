@@ -1,5 +1,6 @@
 import { Inbox, WifiOff } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { useAccounts } from "../accounts/AccountsProvider";
 import { strings } from "../i18n/strings";
 import type { MailboxRef, MailThreadSummary } from "../ipc/mail";
@@ -10,6 +11,7 @@ import { applyEdits } from "./actions";
 import type { RowEdits } from "./actions";
 import { ThreadList } from "./ThreadList";
 import type { RowControls } from "./ThreadList";
+import { useLocalPreview } from "./useLocalPreview";
 import { useThreads } from "./useThreads";
 
 /** After this long, say why a list may still be loading. */
@@ -69,6 +71,25 @@ export function ThreadsPanel({
   const emailOf = (of: number) => accounts.find((a) => a.id === of)?.email ?? "";
   const rows = state.status === "ready" ? applyEdits(state.page.threads, edits, mailbox) : [];
 
+  // A Gmail search also looks at what this device kept: shown while Gmail has
+  // not answered, and instead of an empty failure when it cannot be reached.
+  const kept = useLocalPreview(ids, mailbox.kind === "search" ? mailbox.query : null);
+  const settled = state.status === "ready" && state.pending.length + state.late.length === 0;
+  const unreachable =
+    state.status === "failed" || (settled && rows.length === 0 && state.page.failures.length > 0);
+  const keptList = (note: string, action?: ReactNode) => (
+    <>
+      <Banner action={action}>{note}</Banner>
+      <ThreadList
+        threads={kept}
+        accounts={accounts}
+        showAccount={accountId === null}
+        onOpen={onOpen}
+        {...controls}
+      />
+    </>
+  );
+
   return (
     <div
       ref={box}
@@ -83,9 +104,22 @@ export function ThreadsPanel({
     >
       {mailbox.kind === "spam" ? <Banner tone="warning">{strings.mail.spamNotice}</Banner> : null}
 
-      {state.status === "loading" ? <ListLoading /> : null}
+      {state.status === "loading" ? (
+        kept.length > 0 ? (
+          keptList(strings.search.keptWhileWaiting)
+        ) : (
+          <ListLoading />
+        )
+      ) : null}
 
-      {state.status === "failed" ? (
+      {state.status === "failed" && kept.length > 0
+        ? keptList(
+            strings.search.keptOffline,
+            <Button onClick={refresh}>{strings.common.retry}</Button>,
+          )
+        : null}
+
+      {state.status === "failed" && kept.length === 0 ? (
         <ErrorState
           icon={state.offline ? <WifiOff size={20} /> : undefined}
           title={state.offline ? strings.mail.offline : strings.mail.loadFailed}
@@ -133,6 +167,9 @@ export function ThreadsPanel({
               <Banner key={slow}>{strings.mail.stillLoading(emailOf(slow))}</Banner>
             ) : null;
           })}
+          {rows.length === 0 && unreachable && kept.length > 0
+            ? keptList(strings.search.keptOffline)
+            : null}
           {rows.length === 0 ? (
             // Never call a mailbox empty while an account is still outstanding.
             state.page.failures.length + state.pending.length + state.late.length === 0 ? (

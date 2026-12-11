@@ -12,6 +12,9 @@ const HIDDEN_KEY: &str = "inbox_hidden_categories";
 const IMAGES_KEY: &str = "load_remote_images";
 const UNDO_KEY: &str = "undo_send_seconds";
 const AFTER_SAVE_KEY: &str = "after_save_attachment";
+const CACHE_LIMIT_KEY: &str = "cache_limit_mb";
+/// Megabytes the local mail copy may take. 0 keeps nothing.
+pub const CACHE_LIMIT_CHOICES: [u32; 5] = [0, 100, 250, 500, 1000];
 /// The delays offered; 0 sends at once.
 pub const UNDO_SEND_CHOICES: [u32; 4] = [0, 5, 10, 30];
 
@@ -162,6 +165,7 @@ pub struct Settings {
     /// How long a message is held so that sending can be undone.
     pub undo_send_seconds: u32,
     pub after_save: AfterSave,
+    pub cache_limit_mb: u32,
 }
 
 impl Default for Settings {
@@ -173,6 +177,7 @@ impl Default for Settings {
             load_remote_images: false,
             undo_send_seconds: 10,
             after_save: AfterSave::Show,
+            cache_limit_mb: 500,
         }
     }
 }
@@ -223,6 +228,10 @@ pub fn load(conn: &Connection) -> Result<Settings, AppError> {
         .as_deref()
         .and_then(AfterSave::parse)
         .unwrap_or(defaults.after_save);
+    let cache_limit_mb = read(conn, CACHE_LIMIT_KEY)?
+        .and_then(|v| v.parse().ok())
+        .filter(|v| CACHE_LIMIT_CHOICES.contains(v))
+        .unwrap_or(defaults.cache_limit_mb);
     Ok(Settings {
         theme,
         inbox_layout,
@@ -230,6 +239,7 @@ pub fn load(conn: &Connection) -> Result<Settings, AppError> {
         load_remote_images,
         undo_send_seconds,
         after_save,
+        cache_limit_mb,
     })
 }
 
@@ -255,6 +265,13 @@ pub fn save_load_remote_images(conn: &Connection, load: bool) -> Result<(), AppE
 
 pub fn save_after_save(conn: &Connection, choice: AfterSave) -> Result<(), AppError> {
     write(conn, AFTER_SAVE_KEY, choice.as_str())
+}
+
+pub fn save_cache_limit_mb(conn: &Connection, megabytes: u32) -> Result<(), AppError> {
+    if !CACHE_LIMIT_CHOICES.contains(&megabytes) {
+        return Err(AppError::InvalidInput("Unknown cache size."));
+    }
+    write(conn, CACHE_LIMIT_KEY, &megabytes.to_string())
 }
 
 pub fn save_undo_send_seconds(conn: &Connection, seconds: u32) -> Result<(), AppError> {
@@ -331,6 +348,19 @@ mod tests {
         assert!(!load(&c).unwrap().load_remote_images);
         write(&c, IMAGES_KEY, "yes").unwrap();
         assert!(!load(&c).unwrap().load_remote_images);
+    }
+
+    #[test]
+    fn the_cache_limit_defaults_to_500_mb_and_accepts_only_the_choices() {
+        let c = conn();
+        assert_eq!(load(&c).unwrap().cache_limit_mb, 500);
+        save_cache_limit_mb(&c, 0).unwrap();
+        assert_eq!(load(&c).unwrap().cache_limit_mb, 0);
+        save_cache_limit_mb(&c, 1000).unwrap();
+        assert_eq!(load(&c).unwrap().cache_limit_mb, 1000);
+        assert!(save_cache_limit_mb(&c, 12345).is_err());
+        write(&c, CACHE_LIMIT_KEY, "999999").unwrap();
+        assert_eq!(load(&c).unwrap().cache_limit_mb, 500);
     }
 
     #[test]

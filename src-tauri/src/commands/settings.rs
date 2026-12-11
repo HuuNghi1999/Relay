@@ -25,7 +25,7 @@ pub async fn settings_get(db: State<'_, Db>) -> Result<Settings, AppError> {
 }
 
 /// Saves one change, then tells every window about the result.
-async fn save(
+pub(super) async fn save(
     app: &AppHandle,
     db: &Db,
     change: impl FnOnce(&Connection) -> Result<(), AppError> + Send + 'static,
@@ -81,6 +81,18 @@ pub async fn settings_set_undo_send(
 ) -> Result<Settings, AppError> {
     save(&app, &db, move |c| {
         settings::save_undo_send_seconds(c, seconds)
+    })
+    .await
+}
+
+/// Saves the cache size limit; the cache itself is told by `cache_set_limit`.
+pub(super) async fn save_cache_limit(
+    app: &AppHandle,
+    db: &Db,
+    megabytes: u32,
+) -> Result<Settings, AppError> {
+    save(app, db, move |c| {
+        settings::save_cache_limit_mb(c, megabytes)
     })
     .await
 }

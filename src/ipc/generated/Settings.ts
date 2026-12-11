@@ -12,4 +12,4 @@ loadRemoteImages: boolean,
 /**
  * How long a message is held so that sending can be undone.
  */
-undoSendSeconds: number, afterSave: AfterSave, };
+undoSendSeconds: number, afterSave: AfterSave, cacheLimitMb: number, };

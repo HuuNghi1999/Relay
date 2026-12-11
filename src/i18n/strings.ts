@@ -52,6 +52,9 @@ export const strings = {
     /** Says where the search ran and what was asked. */
     scope: (where: string, query: string) => `Gmail search in ${where}: ${query}`,
     noResults: "No conversations match this search.",
+    keptWhileWaiting:
+      "Gmail is still searching. These matches are from mail kept on this device and will be replaced.",
+    keptOffline: "Gmail could not be reached. Showing matches from mail kept on this device.",
     hint: "Gmail looks for words anywhere in a conversation, including older and quoted messages. Use subject: or from: to narrow it.",
   },
   mail: {
@@ -249,10 +252,30 @@ export const strings = {
     nothing: { label: "Do nothing", help: "Only says that the file was saved." },
     saveFailed: "Could not save your choice. Try again.",
   },
+  storage: {
+    intro:
+      "Relay keeps a protected copy of the mail you have looked at on this device, so you can search it here. Clearing it never deletes mail from Gmail.",
+    used: (threads: number, size: string) =>
+      `${threads === 1 ? "1 conversation" : `${threads} conversations`} kept, ${size}.`,
+    limit: "Size limit",
+    limitHelp:
+      "When the limit is reached, the conversations used least recently are removed first.",
+    limitLabel: (megabytes: number) =>
+      megabytes === 0 ? "Off: keep nothing" : megabytes >= 1000 ? "1 GB" : `${megabytes} MB`,
+    clear: "Clear local copy",
+    confirmTitle: "Clear the local copy?",
+    confirmBody:
+      "Mail in Gmail is not affected. Search on this device finds nothing until you view or open mail again.",
+    protected:
+      "Stored encrypted with a key tied to your Windows account. The search index is held in memory only and is rebuilt when Relay starts.",
+    unavailable: "This device cannot keep mail protected, so Relay keeps nothing.",
+    failed: "Could not read or change the local copy. Try again.",
+  },
   settings: {
     title: "Settings",
     sending: "Sending",
     attachments: "Attachments",
+    storage: "Storage",
     nav: "Settings sections",
     appearance: "Appearance",
     inbox: "Inbox",

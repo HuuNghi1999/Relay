@@ -24,6 +24,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "accounts",
         sql: include_str!("../../migrations/0002_accounts.sql"),
     },
+    Migration {
+        version: 3,
+        name: "mail_cache",
+        sql: include_str!("../../migrations/0003_mail_cache.sql"),
+    },
 ];
 
 #[derive(Debug)]

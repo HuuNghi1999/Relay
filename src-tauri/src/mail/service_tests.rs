@@ -128,6 +128,11 @@ struct Fixture {
 }
 
 async fn fixture(broken_b: bool) -> Fixture {
+    fixture_with(broken_b, false).await
+}
+
+/// With a local copy that keeps what is seen, in this test's own database.
+async fn fixture_with(broken_b: bool, keep_copies: bool) -> Fixture {
     let server = TestServer::routed(move |r| route(r, broken_b)).await;
     let db = Db::open_in_memory().unwrap();
     let secrets = Arc::new(MemorySecretStore::default());
@@ -163,8 +168,15 @@ async fn fixture(broken_b: bool) -> Fixture {
     let gmail =
         GmailClient::with_base(&format!("{}/gmail/", server.base), Duration::from_millis(1))
             .unwrap();
+    let mut mail = MailService::new(accounts, gmail);
+    if keep_copies {
+        let cache =
+            super::cache::LocalCache::new(db.clone(), super::cache::Vault::for_test(), 1 << 30)
+                .unwrap();
+        mail = mail.with_cache(Arc::new(cache));
+    }
     Fixture {
-        mail: Arc::new(MailService::new(accounts, gmail)),
+        mail: Arc::new(mail),
         server,
         a: ids[0],
         b: ids[1],
@@ -965,4 +977,78 @@ fn a_typed_search_is_checked_before_it_is_sent() {
     assert!(search_query(&"a".repeat(500)).is_ok());
     assert!(search_query("a\r\nb").is_err());
     assert!(search_query("hóa đơn").is_ok());
+}
+
+async fn local(f: &Fixture, scope: Scope, words: &str) -> Vec<(i64, String)> {
+    f.mail
+        .list(scope, Mailbox::Local(words.into()), None)
+        .await
+        .unwrap()
+        .threads
+        .into_iter()
+        .map(|t| (t.account_id, t.id))
+        .collect()
+}
+
+fn requests_made(f: &Fixture) -> usize {
+    f.server.requests().len()
+}
+
+#[tokio::test]
+async fn local_search_finds_what_was_listed_without_asking_gmail() {
+    let f = fixture_with(false, true).await;
+    f.mail.list(Scope::All, Mailbox::Inbox, None).await.unwrap();
+    let asked = requests_made(&f);
+
+    assert_eq!(
+        local(&f, Scope::All, "alice").await,
+        [(f.a, "a1".to_owned())]
+    );
+    let both = local(&f, Scope::All, "subject").await;
+    assert_eq!(both.len(), 2, "{both:?}");
+    assert_eq!(
+        local(&f, Scope::Account(f.b), "subject").await,
+        [(f.b, "b1".to_owned())],
+        "only the chosen account"
+    );
+    assert!(local(&f, Scope::All, "nobody").await.is_empty());
+    assert_eq!(requests_made(&f), asked, "nothing was sent to Gmail");
+}
+
+#[tokio::test]
+async fn an_opened_conversation_can_be_found_by_its_text() {
+    let f = fixture_with(false, true).await;
+    assert!(local(&f, Scope::All, "hi").await.is_empty());
+    f.mail.thread(f.a, "a1", &[], false, false).await.unwrap();
+    assert_eq!(local(&f, Scope::All, "hi").await, [(f.a, "a1".to_owned())]);
+}
+
+#[tokio::test]
+async fn changing_a_conversation_removes_its_stale_copy() {
+    let f = fixture_with(false, true).await;
+    f.mail.list(Scope::All, Mailbox::Inbox, None).await.unwrap();
+    assert_eq!(local(&f, Scope::All, "alice").await.len(), 1);
+    f.mail.act(f.a, "a1", ThreadAction::Star).await.unwrap();
+    assert!(local(&f, Scope::All, "alice").await.is_empty());
+    assert_eq!(local(&f, Scope::All, "bob").await.len(), 1);
+}
+
+#[tokio::test]
+async fn removing_an_account_drops_its_copies_from_search() {
+    let f = fixture_with(false, true).await;
+    f.mail.list(Scope::All, Mailbox::Inbox, None).await.unwrap();
+    f.mail.forget(f.a);
+    let left = local(&f, Scope::All, "subject").await;
+    assert_eq!(left, [(f.b, "b1".to_owned())]);
+}
+
+#[tokio::test]
+async fn local_search_says_so_when_this_device_keeps_nothing() {
+    let f = fixture(false).await;
+    let error = f
+        .mail
+        .list(Scope::All, Mailbox::Local("alice".into()), None)
+        .await
+        .unwrap_err();
+    assert!(matches!(error, AppError::InvalidInput(_)));
 }

@@ -45,6 +45,8 @@ pub fn run() {
                 Some(config) => Some(OAuthClient::new(config)?),
                 None => None,
             };
+            #[cfg(windows)]
+            let cache_db = db.clone();
             let accounts = Arc::new(AccountService::new(
                 db,
                 Arc::new(CredentialManager::new()?),
@@ -57,6 +59,30 @@ pub fn run() {
                 data_dir.join("drafts"),
                 Box::new(mail::recovery::Dpapi),
             ));
+            #[cfg(windows)]
+            let mail = match mail::cache::Vault::load_or_create(
+                &data_dir.join("cache.key"),
+                &mail::recovery::Dpapi,
+            )
+            .and_then(|loaded| {
+                let limit = u64::from(initial.cache_limit_mb) * 1024 * 1024;
+                let cache = Arc::new(mail::cache::LocalCache::new(cache_db, loaded.vault, limit)?);
+                Ok((cache, loaded.fresh))
+            }) {
+                Ok((cache, fresh)) => {
+                    let loading = Arc::clone(&cache);
+                    tauri::async_runtime::spawn(async move {
+                        // A new key cannot open older entries, so they go.
+                        if fresh {
+                            let _ = loading.clear().await;
+                        }
+                        let _ = loading.load().await;
+                    });
+                    mail.with_cache(cache)
+                }
+                // Without a protected key nothing is kept.
+                Err(_) => mail,
+            };
             app.manage(Arc::new(mail));
             // Surface expired or revoked consent soon after launch.
             let handle = app.handle().clone();
@@ -107,6 +133,9 @@ pub fn run() {
         commands::settings::settings_set_load_remote_images,
         commands::settings::settings_set_undo_send,
         commands::settings::settings_set_after_save,
+        commands::cache::cache_status,
+        commands::cache::cache_clear,
+        commands::cache::cache_set_limit,
         spikes::commands::spike_credential_manager,
         spikes::commands::spike_sqlite,
         spikes::commands::spike_toast,
@@ -148,6 +177,9 @@ pub fn run() {
         commands::settings::settings_set_load_remote_images,
         commands::settings::settings_set_undo_send,
         commands::settings::settings_set_after_save,
+        commands::cache::cache_status,
+        commands::cache::cache_clear,
+        commands::cache::cache_set_limit,
     ]);
 
     builder

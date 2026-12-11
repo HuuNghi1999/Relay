@@ -3,5 +3,6 @@
 //! delegate to repositories/services, and return `AppError` on failure.
 
 pub mod accounts;
+pub mod cache;
 pub mod mail;
 pub mod settings;

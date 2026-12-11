@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccountSummary } from "../ipc/accounts";
 import type { MailPage, MailThread, MailThreadSummary } from "../ipc/mail";
 import type { Settings } from "../ipc/settings";
+import { strings } from "../i18n/strings";
 import { installMatchMedia } from "../test/matchMedia";
 
 vi.mock("../ipc/accounts", () => ({
@@ -67,6 +68,7 @@ const ONE_LIST = {
   loadRemoteImages: false,
   undoSendSeconds: 0,
   afterSave: "show",
+  cacheLimitMb: 500,
 } satisfies Partial<Settings>;
 const TABS = {
   inboxLayout: "categories",
@@ -74,6 +76,7 @@ const TABS = {
   loadRemoteImages: false,
   undoSendSeconds: 0,
   afterSave: "show",
+  cacheLimitMb: 500,
 } satisfies Partial<Settings>;
 
 const account = (id: number): AccountSummary => ({
@@ -659,6 +662,7 @@ describe("inbox categories", () => {
       loadRemoteImages: true,
       undoSendSeconds: 10,
       afterSave: "show",
+      cacheLimitMb: 500,
     });
     renderApp(TABS);
     await userEvent.click(screen.getByRole("button", { name: "Settings" }));
@@ -678,6 +682,7 @@ describe("inbox categories", () => {
       loadRemoteImages: false,
       undoSendSeconds: 10,
       afterSave: "show",
+      cacheLimitMb: 500,
     });
     renderApp(TABS);
     await userEvent.click(screen.getByRole("button", { name: "Settings" }));
@@ -834,6 +839,53 @@ describe("search", () => {
       ),
     );
     expect(box()).toHaveValue("invoice");
+  });
+
+  it("also asks this device for matches and shows them only while Gmail has not answered", async () => {
+    const answers: Array<(p: MailPage) => void> = [];
+    vi.mocked(mailIpc.mailThreadsList).mockImplementation((_a, m) =>
+      m.kind === "local"
+        ? Promise.resolve(page({ threads: [row(1, "kept")] }))
+        : m.kind === "search"
+          ? new Promise<MailPage>((resolve) => {
+              answers.push(resolve);
+            })
+          : Promise.resolve(page({ threads: [row(1, "a")] })),
+    );
+    await search("invoice");
+    expect(await screen.findByText(/Gmail is still searching/)).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /Subject kept/ }).length).toBeGreaterThan(0);
+    expect(mailIpc.mailThreadsList).toHaveBeenCalledWith(
+      1,
+      { kind: "local", query: "invoice" },
+      null,
+    );
+    for (const answer of answers) answer(page({ threads: [row(1, "fromgmail")] }));
+    expect(await screen.findByRole("button", { name: /Subject fromgmail/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Subject kept/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Gmail is still searching/)).not.toBeInTheDocument();
+  });
+
+  it("falls back to mail kept on this device when Gmail cannot be reached", async () => {
+    vi.mocked(mailIpc.mailThreadsList).mockImplementation((_a, m) => {
+      if (m.kind === "local") return Promise.resolve(page({ threads: [row(1, "kept")] }));
+      if (m.kind === "search")
+        return Promise.reject(new IpcError("network_unavailable", "Offline"));
+      return Promise.resolve(page({ threads: [row(1, "a")] }));
+    });
+    await search("invoice");
+    expect(await screen.findByText(/Gmail could not be reached/)).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /Subject kept/ }).length).toBeGreaterThan(0);
+  });
+
+  it("shows the usual failure when Gmail cannot be reached and nothing was kept", async () => {
+    vi.mocked(mailIpc.mailThreadsList).mockImplementation((_a, m) => {
+      if (m.kind === "search")
+        return Promise.reject(new IpcError("network_unavailable", "Offline"));
+      return Promise.resolve(page({ threads: m.kind === "local" ? [] : [row(1, "a")] }));
+    });
+    await search("invoice");
+    expect(await screen.findByText(strings.mail.offline)).toBeInTheDocument();
   });
 
   it("does not search for nothing", async () => {

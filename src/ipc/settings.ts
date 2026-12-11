@@ -15,6 +15,7 @@ export const DEFAULT_SETTINGS: Settings = {
   loadRemoteImages: false,
   undoSendSeconds: 10,
   afterSave: "show",
+  cacheLimitMb: 500,
 };
 
 const THEMES: ReadonlySet<string> = new Set<Theme>(["light", "dark", "system"]);
@@ -44,6 +45,7 @@ export function isSettings(value: unknown): value is Settings {
     typeof loadRemoteImages === "boolean" &&
     typeof (value as Record<string, unknown>).undoSendSeconds === "number" &&
     oneOf(AFTER_SAVE, (value as Record<string, unknown>).afterSave) &&
+    typeof (value as Record<string, unknown>).cacheLimitMb === "number" &&
     Array.isArray(hiddenCategories) &&
     hiddenCategories.every((c) => oneOf(HIDEABLE, c))
   );

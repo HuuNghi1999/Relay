@@ -26,11 +26,10 @@ This file separates known requirements from unresolved implementation choices. T
 
 ## 4. Local encryption and cache
 
-- Choose the SQLite at-rest encryption strategy.
-- Define key storage and recovery behavior.
-- Define whether cache is per-account or shared database with account partitioning.
-- Define cache size limit and eviction policy.
-- Confirm exactly what Clear Cache removes.
+- **DECIDED (2026-12-11, M5b):** at-rest protection is AES-256-GCM in the app (not SQLCipher); the key is random, sealed with DPAPI in `cache.key`; if it cannot be read a new key is made and older entries are dropped. The FTS5 index is in memory only and rebuilt at start.
+- **DECIDED:** one table in `relay.db`, partitioned by account id, removed with the account.
+- **DECIDED:** default limit 500 MB (Off, 100 MB, 250 MB, 500 MB, 1 GB); the least recently kept conversations go first.
+- **DECIDED:** what is kept is the list rows shown and the text of opened conversations; Spam and Trash are not kept. Clear Cache removes all of it, never anything in Gmail.
 
 ## 5. Notifications
 
@@ -151,3 +150,8 @@ To resolve before building:
 - Which themes to offer.
 - Translucent theme: needs approval as an exception to the "no glassmorphism" style; test Mica/Acrylic support and performance on Windows 10 and 11; decide which surfaces may be translucent (suggested: sidebar and title bar only).
 - Contrast must be checked for every theme, including read/unread rows.
+
+## 16. Decided for M5
+
+- **DECIDED (2026-12-11):** no search-scope switch. A search asks Gmail and, in parallel, the local copy; local matches show only while Gmail is pending or unreachable, labelled as coming from this device, and are never mixed with Gmail results. A switch to search only on this device (no query sent to Google) is not built; add it in Settings if wanted.
+- **DECIDED:** the M3 rule "in memory only" now has one exception: the sealed local copy described in §4.
