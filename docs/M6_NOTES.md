@@ -20,7 +20,7 @@ Decisions (OPEN_QUESTIONS §17)
 
 Not done / unverified
 
-- A toast click was not tried. `on_activated` only works while Relay is running (it is, in the tray). A development run registers its own "Relay" identity (`com.relay.desktop.dev`) under HKCUSoftwareClassesAppUserModelId; packaged builds use `com.relay.desktop`, which needs the installer's shortcut to be registered: test on a packaged build before relying on it.
+- A toast click was not tried. `on_activated` only works while Relay is running (it is, in the tray). A development run registers its own "Relay" identity (`com.relay.desktop.dev`) under `HKCU\Software\Classes\AppUserModelId`; packaged builds use `com.relay.desktop`, which needs the installer's shortcut to be registered: test on a packaged build before relying on it.
 - Gmail's real `history.list` answers were not seen; the shapes follow the API reference. Repeated or out-of-order records are handled by id.
 - Real sleep and wake, and a flaky network, were only simulated by the wall-clock wait.
 - The tray has no unread badge; no sound or Do Not Disturb handling beyond what Windows does.
