@@ -121,3 +121,42 @@ pub struct Body {
     /// URL-safe base64; absent for attachments fetched separately.
     pub data: Option<String>,
 }
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Profile {
+    /// Where the mailbox's change history stands now.
+    pub history_id: String,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct HistoryPage {
+    pub history: Vec<HistoryRecord>,
+    pub next_page_token: Option<String>,
+    /// Where the history stands after this answer; the next call starts here.
+    pub history_id: String,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct HistoryRecord {
+    pub messages_added: Vec<HistoryMessage>,
+    pub messages_deleted: Vec<HistoryMessage>,
+    pub labels_added: Vec<HistoryMessage>,
+    pub labels_removed: Vec<HistoryMessage>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct HistoryMessage {
+    pub message: ChangedMessage,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ChangedMessage {
+    pub id: String,
+    pub thread_id: String,
+    pub label_ids: Vec<String>,
+}

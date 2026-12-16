@@ -15,6 +15,9 @@ interface MailViewProps {
   selection: Selection;
   /** Changes when the mailbox is chosen again: the open message closes. */
   reset: number;
+  /** A conversation to open as soon as the list is there. */
+  openRequest: { accountId: number; threadId: string; nonce: number } | null;
+  onOpenHandled: () => void;
   /** The query whose results are showing, if any. */
   search: string | null;
   onSearch: (query: string) => void;
@@ -27,6 +30,8 @@ export function MailView({
   title,
   selection,
   reset,
+  openRequest,
+  onOpenHandled,
   search,
   onSearch,
   onClearSearch,
@@ -105,6 +110,8 @@ export function MailView({
           selection={selection}
           mailbox={mailbox}
           title={title}
+          openRequest={openRequest}
+          onOpenHandled={onOpenHandled}
           onMailChanged={onMailChanged}
         />
       )}

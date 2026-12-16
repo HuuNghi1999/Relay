@@ -98,6 +98,36 @@ pub(super) async fn save_cache_limit(
 }
 
 #[tauri::command]
+pub async fn settings_set_sync_interval(
+    app: AppHandle,
+    db: State<'_, Db>,
+    seconds: u32,
+) -> Result<Settings, AppError> {
+    save(&app, &db, move |c| settings::save_sync_interval(c, seconds)).await
+}
+
+#[tauri::command]
+pub async fn settings_set_notifications(
+    app: AppHandle,
+    db: State<'_, Db>,
+    mode: settings::NotifyMode,
+) -> Result<Settings, AppError> {
+    save(&app, &db, move |c| settings::save_notifications(c, mode)).await
+}
+
+#[tauri::command]
+pub async fn settings_set_close_to_tray(
+    app: AppHandle,
+    db: State<'_, Db>,
+    lifecycle: State<'_, crate::lifecycle::LifecycleState>,
+    enabled: bool,
+) -> Result<Settings, AppError> {
+    let updated = save(&app, &db, move |c| settings::save_close_to_tray(c, enabled)).await?;
+    lifecycle.set_close_to_tray(updated.close_to_tray);
+    Ok(updated)
+}
+
+#[tauri::command]
 pub async fn settings_set_after_save(
     app: AppHandle,
     db: State<'_, Db>,

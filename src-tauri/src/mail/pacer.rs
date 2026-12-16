@@ -13,6 +13,8 @@ use tokio::time::Instant;
 /// Quota units charged by Google for each request Relay makes.
 pub mod cost {
     pub const LABELS: u32 = 1;
+    /// Asking what changed, or where the history stands. Assumed, like `SEND`.
+    pub const HISTORY: u32 = 2;
     pub const LIST_THREADS: u32 = 10;
     pub const THREAD_ROW: u32 = 40;
     pub const THREAD_FULL: u32 = 120;

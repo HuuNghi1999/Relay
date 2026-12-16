@@ -14,7 +14,10 @@ export const strings = {
   },
   sync: {
     idle: "Not syncing",
+    checking: "Checking mail…",
     reconnect: "Reconnect needed",
+    problem: "Sync problem",
+    at: (time: string) => `Synced ${time}`,
   },
   nav: {
     compose: "Compose",
@@ -252,6 +255,29 @@ export const strings = {
     nothing: { label: "Do nothing", help: "Only says that the file was saved." },
     saveFailed: "Could not save your choice. Try again.",
   },
+  notifications: {
+    interval: "Check for new mail",
+    intervalHelp:
+      "Relay asks Gmail how often, also while the window is hidden in the tray. It also checks when you come back to the window or the network returns.",
+    every: (seconds: number) =>
+      seconds < 60
+        ? `Every ${seconds} seconds`
+        : seconds === 60
+          ? "Every minute"
+          : `Every ${seconds / 60} minutes`,
+    toasts: "New mail notifications",
+    toastsHelp: "For unread mail in the Inbox, not Promotions, Social, Updates, Forums or Spam.",
+    full: { label: "Sender and subject", help: "Shows who wrote and what about." },
+    private: {
+      label: "Only the number",
+      help: "Says how many new messages and for which account, nothing else.",
+    },
+    off: { label: "Off", help: "No notifications. Lists still update while the app runs." },
+    closeToTray: "Keep running in the tray when the window is closed",
+    closeToTrayHelp:
+      "Needed for notifications while the window is closed. Quit from the tray icon stops everything.",
+    saveFailed: "Could not save your choice. Try again.",
+  },
   storage: {
     intro:
       "Relay keeps a protected copy of the mail you have looked at on this device, so you can search it here. Clearing it never deletes mail from Gmail.",
@@ -276,6 +302,7 @@ export const strings = {
     sending: "Sending",
     attachments: "Attachments",
     storage: "Storage",
+    notifications: "Notifications",
     nav: "Settings sections",
     appearance: "Appearance",
     inbox: "Inbox",

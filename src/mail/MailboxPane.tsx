@@ -1,5 +1,5 @@
 import { RefreshCw } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAccounts } from "../accounts/AccountsProvider";
 import type { Selection } from "../accounts/selection";
 import { strings } from "../i18n/strings";
@@ -34,6 +34,9 @@ interface MailboxPaneProps {
   selection: Selection;
   mailbox: MailboxRef;
   title: string;
+  /** A conversation to open straight away (a notification was clicked). */
+  openRequest: { accountId: number; threadId: string; nonce: number } | null;
+  onOpenHandled: () => void;
   /** Something changed in Gmail, so counts shown elsewhere are stale. */
   onMailChanged: () => void;
 }
@@ -58,7 +61,14 @@ const LAYOUTS: ReadonlyArray<{ value: InboxLayout; label: string }> = [
 ];
 
 /** List and reader for one mailbox of one account (or All Inboxes). */
-export function MailboxPane({ selection, mailbox, title, onMailChanged }: MailboxPaneProps) {
+export function MailboxPane({
+  selection,
+  mailbox,
+  title,
+  openRequest,
+  onOpenHandled,
+  onMailChanged,
+}: MailboxPaneProps) {
   const { accounts } = useAccounts();
   const { inboxLayout, hiddenCategories, setLayout } = useInboxSettings();
   const accountId = selection === "all" ? null : selection;
@@ -67,6 +77,27 @@ export function MailboxPane({ selection, mailbox, title, onMailChanged }: Mailbo
   const categories = visibleCategories(hiddenCategories);
 
   const [open, setOpen] = useState<MailThreadSummary | null>(null);
+  // Opens the requested conversation once, while rendering: the reader only
+  // needs the ids, and it reads the rest from Gmail.
+  const [handled, setHandled] = useState<number | null>(null);
+  if (openRequest && openRequest.nonce !== handled) {
+    setHandled(openRequest.nonce);
+    setOpen({
+      accountId: openRequest.accountId,
+      id: openRequest.threadId,
+      senders: [],
+      subject: "",
+      snippet: "",
+      dateMs: 0,
+      unread: false,
+      starred: false,
+      messageCount: 1,
+      labels: [],
+    });
+  }
+  useEffect(() => {
+    if (openRequest) onOpenHandled();
+  }, [openRequest, onOpenHandled]);
   const [chosen, setChosen] = useState<InboxCategory>("primary");
   const [visited, setVisited] = useState<InboxCategory[]>([]);
   const [generation, setGeneration] = useState(0);

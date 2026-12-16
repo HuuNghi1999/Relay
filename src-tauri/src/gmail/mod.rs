@@ -12,7 +12,8 @@ use serde::de::{DeserializeOwned, IgnoredAny};
 use crate::error::AppError;
 use crate::secrets::Secret;
 use model::{
-    AttachmentData, Draft, DraftList, DraftRef, Label, LabelList, MessageList, Thread, ThreadList,
+    AttachmentData, Draft, DraftList, DraftRef, HistoryPage, Label, LabelList, MessageList,
+    Profile, Thread, ThreadList,
 };
 
 const BASE_URL: &str = "https://gmail.googleapis.com/gmail/v1/users/me/";
@@ -97,6 +98,43 @@ impl GmailClient {
             .pop_if_empty()
             .extend(segments);
         Ok(url)
+    }
+
+    /// Where the mailbox's change history stands now.
+    pub async fn profile(&self, token: &Secret) -> Result<Profile, AppError> {
+        self.get(self.url(&["profile"])?, token).await
+    }
+
+    /// What changed since `start`. `None` means Gmail no longer has history
+    /// that old (it keeps about a week), so the caller must start over.
+    pub async fn history(
+        &self,
+        token: &Secret,
+        start: &str,
+        page_token: Option<&str>,
+    ) -> Result<Option<HistoryPage>, AppError> {
+        let mut url = self.url(&["history"])?;
+        {
+            let mut q = url.query_pairs_mut();
+            q.append_pair("startHistoryId", start);
+            q.append_pair("maxResults", "100");
+            for kind in [
+                "messageAdded",
+                "messageDeleted",
+                "labelAdded",
+                "labelRemoved",
+            ] {
+                q.append_pair("historyTypes", kind);
+            }
+            if let Some(page) = page_token {
+                q.append_pair("pageToken", page);
+            }
+        }
+        match self.get(url, token).await {
+            Ok(page) => Ok(Some(page)),
+            Err(AppError::Google(detail)) if detail.contains("HTTP 404") => Ok(None),
+            Err(e) => Err(e),
+        }
     }
 
     pub async fn labels(&self, token: &Secret) -> Result<Vec<Label>, AppError> {

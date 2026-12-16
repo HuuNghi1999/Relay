@@ -40,6 +40,27 @@ vi.mock("../ipc/settings", () => ({
   settingsSetLoadRemoteImages: vi.fn(),
   settingsSetUndoSend: vi.fn(),
 }));
+// The handlers the app registered for news from background sync.
+const news = vi.hoisted(() => ({
+  changed: [] as Array<(c: { accountId: number; newMail: boolean }) => void>,
+  open: [] as Array<(t: { accountId: number; threadId: string | null }) => void>,
+  status: [] as Array<(s: { checkedAtMs: number; accounts: number; failing: number }) => void>,
+}));
+vi.mock("../ipc/sync", () => ({
+  syncNow: vi.fn(() => Promise.resolve(null)),
+  onMailChanged: vi.fn((handler: (typeof news.changed)[number]) => {
+    news.changed.push(handler);
+    return Promise.resolve(() => undefined);
+  }),
+  onSyncStatus: vi.fn((handler: (typeof news.status)[number]) => {
+    news.status.push(handler);
+    return Promise.resolve(() => undefined);
+  }),
+  onMailOpen: vi.fn((handler: (typeof news.open)[number]) => {
+    news.open.push(handler);
+    return Promise.resolve(() => undefined);
+  }),
+}));
 vi.mock("../ipc/windowControls", () => ({
   windowControls: {
     minimize: vi.fn(),
@@ -60,7 +81,9 @@ import * as settingsIpc from "../ipc/settings";
 import { InboxSettingsProvider } from "../settings/InboxSettingsProvider";
 import { ThemeProvider } from "../theme/ThemeProvider";
 import { fileSize, listDate } from "./format";
+import * as syncIpc from "../ipc/sync";
 import { frameDocument, tidyBlockedImages } from "./MessageFrame";
+import { SyncProvider } from "./SyncProvider";
 
 const ONE_LIST = {
   inboxLayout: "single",
@@ -68,6 +91,9 @@ const ONE_LIST = {
   loadRemoteImages: false,
   undoSendSeconds: 0,
   afterSave: "show",
+  syncIntervalSeconds: 60,
+  notifications: "full",
+  closeToTray: true,
   cacheLimitMb: 500,
 } satisfies Partial<Settings>;
 const TABS = {
@@ -76,6 +102,9 @@ const TABS = {
   loadRemoteImages: false,
   undoSendSeconds: 0,
   afterSave: "show",
+  syncIntervalSeconds: 60,
+  notifications: "full",
+  closeToTray: true,
   cacheLimitMb: 500,
 } satisfies Partial<Settings>;
 
@@ -126,7 +155,14 @@ const answers =
 
 type Inbox = Pick<
   Settings,
-  "inboxLayout" | "hiddenCategories" | "loadRemoteImages" | "undoSendSeconds" | "afterSave"
+  | "inboxLayout"
+  | "hiddenCategories"
+  | "loadRemoteImages"
+  | "undoSendSeconds"
+  | "afterSave"
+  | "syncIntervalSeconds"
+  | "notifications"
+  | "closeToTray"
 >;
 
 function renderApp(inbox: Inbox = ONE_LIST) {
@@ -135,7 +171,9 @@ function renderApp(inbox: Inbox = ONE_LIST) {
     <ThemeProvider initial={{ theme: "light" }}>
       <InboxSettingsProvider initial={inbox}>
         <AccountsProvider>
-          <App />
+          <SyncProvider>
+            <App />
+          </SyncProvider>
         </AccountsProvider>
       </InboxSettingsProvider>
     </ThemeProvider>,
@@ -144,6 +182,9 @@ function renderApp(inbox: Inbox = ONE_LIST) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  news.changed.length = 0;
+  news.open.length = 0;
+  news.status.length = 0;
   vi.mocked(accountsIpc.accountsList).mockResolvedValue({
     signInAvailable: true,
     accounts: [account(1), account(2)],
@@ -662,6 +703,9 @@ describe("inbox categories", () => {
       loadRemoteImages: true,
       undoSendSeconds: 10,
       afterSave: "show",
+      syncIntervalSeconds: 60,
+      notifications: "full",
+      closeToTray: true,
       cacheLimitMb: 500,
     });
     renderApp(TABS);
@@ -682,6 +726,9 @@ describe("inbox categories", () => {
       loadRemoteImages: false,
       undoSendSeconds: 10,
       afterSave: "show",
+      syncIntervalSeconds: 60,
+      notifications: "full",
+      closeToTray: true,
       cacheLimitMb: 500,
     });
     renderApp(TABS);
@@ -784,6 +831,101 @@ describe("conversation actions", () => {
     expect(
       within(screen.getByRole("toolbar")).queryByRole("button", { name: "Report spam" }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("background sync", () => {
+  it("says what background sync is doing in the title bar", async () => {
+    renderApp();
+    await screen.findByRole("button", { name: /Subject a/ });
+    expect(screen.getByText("Checking mail…")).toBeInTheDocument();
+    act(() =>
+      news.status.forEach((handler) =>
+        handler({ checkedAtMs: Date.now(), accounts: 2, failing: 0 }),
+      ),
+    );
+    expect(await screen.findByText(/^Synced [0-9]/)).toBeInTheDocument();
+    act(() =>
+      news.status.forEach((handler) =>
+        handler({ checkedAtMs: Date.now(), accounts: 2, failing: 1 }),
+      ),
+    );
+    expect(await screen.findByText("Sync problem")).toBeInTheDocument();
+    expect(screen.queryByText(/^Synced [0-9]/)).not.toBeInTheDocument();
+  });
+
+  const listCalls = () =>
+    vi.mocked(mailIpc.mailThreadsList).mock.calls.filter(([, m]) => m.kind === "inbox").length;
+
+  it("reads the open list again, quietly, when new mail arrives", async () => {
+    renderApp();
+    await screen.findByRole("button", { name: /Subject a/ });
+    const before = listCalls();
+    vi.mocked(mailIpc.mailThreadsList).mockImplementation(
+      answers({ 1: [row(1, "a"), row(1, "fresh")], 2: [row(2, "b")] }),
+    );
+    act(() => news.changed.forEach((handler) => handler({ accountId: 1, newMail: true })));
+    expect(await screen.findByRole("button", { name: /Subject fresh/ })).toBeInTheDocument();
+    expect(listCalls()).toBeGreaterThan(before);
+    // The list stayed on screen the whole time.
+    expect(screen.queryByText("Loading mail…")).not.toBeInTheDocument();
+  });
+
+  it("leaves the list alone when the change brought no new mail", async () => {
+    renderApp();
+    await screen.findByRole("button", { name: /Subject a/ });
+    const before = listCalls();
+    act(() => news.changed.forEach((handler) => handler({ accountId: 1, newMail: false })));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(listCalls()).toBe(before);
+  });
+
+  it("reads the sidebar counts again for any change, new mail or not", async () => {
+    renderApp();
+    await screen.findByRole("button", { name: /Subject a/ });
+    const before = vi.mocked(mailIpc.mailInfo).mock.calls.length;
+    act(() => news.changed.forEach((handler) => handler({ accountId: 1, newMail: false })));
+    await waitFor(() =>
+      expect(vi.mocked(mailIpc.mailInfo).mock.calls.length).toBeGreaterThan(before),
+    );
+  });
+
+  it("checks for mail when the window is focused or the network returns", async () => {
+    renderApp();
+    await screen.findByRole("button", { name: /Subject a/ });
+    window.dispatchEvent(new Event("focus"));
+    window.dispatchEvent(new Event("online"));
+    expect(syncIpc.syncNow).toHaveBeenCalledTimes(2);
+  });
+
+  it("opens the conversation of a clicked notification in its own account", async () => {
+    vi.mocked(mailIpc.mailThreadGet).mockResolvedValue({
+      accountId: 2,
+      id: "wanted",
+      subject: "The wanted one",
+      ...FLAGS,
+      messages: [],
+    });
+    renderApp();
+    await screen.findByRole("button", { name: /Subject a/ });
+    act(() => news.open.forEach((handler) => handler({ accountId: 2, threadId: "wanted" })));
+    expect(await screen.findByRole("article")).toBeInTheDocument();
+    expect(mailIpc.mailThreadGet).toHaveBeenCalledWith(
+      2,
+      "wanted",
+      expect.anything(),
+      expect.anything(),
+    );
+    expect(await screen.findByRole("heading", { name: "The wanted one" })).toBeInTheDocument();
+  });
+
+  it("only shows the Inbox of the account when the notification covered several", async () => {
+    renderApp();
+    await screen.findByRole("button", { name: /Subject a/ });
+    act(() => news.open.forEach((handler) => handler({ accountId: 2, threadId: null })));
+    expect(await screen.findByRole("button", { name: /Subject b/ })).toBeInTheDocument();
+    expect(screen.queryByRole("article")).not.toBeInTheDocument();
+    expect(mailIpc.mailThreadGet).not.toHaveBeenCalled();
   });
 });
 

@@ -41,6 +41,7 @@ aes-gcm = "0.11.1"
 
 # DPAPI, which ties the offline draft copy to the Windows user.
 [target.'cfg(windows)'.dependencies]
+tauri-winrt-notification = "0.8.1"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
 
 

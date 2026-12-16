@@ -5,6 +5,7 @@ mod error;
 mod gmail;
 mod lifecycle;
 mod mail;
+mod notify;
 mod oauth;
 mod secrets;
 mod settings;
@@ -45,6 +46,7 @@ pub fn run() {
                 Some(config) => Some(OAuthClient::new(config)?),
                 None => None,
             };
+            let sync_db = db.clone();
             #[cfg(windows)]
             let cache_db = db.clone();
             let accounts = Arc::new(AccountService::new(
@@ -83,7 +85,15 @@ pub fn run() {
                 // Without a protected key nothing is kept.
                 Err(_) => mail,
             };
-            app.manage(Arc::new(mail));
+            let mail = Arc::new(mail);
+            app.manage(Arc::clone(&mail));
+            // Background sync: asks Gmail what changed, account by account.
+            let engine = mail::sync::SyncEngine::new(
+                mail,
+                Arc::new(notify::TauriSink::new(app.handle().clone())),
+            );
+            app.manage(Arc::clone(&engine));
+            tauri::async_runtime::spawn(engine.run(sync_db));
             // Surface expired or revoked consent soon after launch.
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
@@ -92,6 +102,8 @@ pub fn run() {
                     let _ = commands::accounts::emit_changed(&handle, &accounts).await;
                 }
             });
+            app.state::<lifecycle::LifecycleState>()
+                .set_close_to_tray(initial.close_to_tray);
             commands::settings::apply_native_theme(app.handle(), initial.theme);
             lifecycle::setup_tray(app.handle())
         })
@@ -133,9 +145,13 @@ pub fn run() {
         commands::settings::settings_set_load_remote_images,
         commands::settings::settings_set_undo_send,
         commands::settings::settings_set_after_save,
+        commands::settings::settings_set_sync_interval,
+        commands::settings::settings_set_notifications,
+        commands::settings::settings_set_close_to_tray,
         commands::cache::cache_status,
         commands::cache::cache_clear,
         commands::cache::cache_set_limit,
+        commands::sync::sync_now,
         spikes::commands::spike_credential_manager,
         spikes::commands::spike_sqlite,
         spikes::commands::spike_toast,
@@ -177,9 +193,13 @@ pub fn run() {
         commands::settings::settings_set_load_remote_images,
         commands::settings::settings_set_undo_send,
         commands::settings::settings_set_after_save,
+        commands::settings::settings_set_sync_interval,
+        commands::settings::settings_set_notifications,
+        commands::settings::settings_set_close_to_tray,
         commands::cache::cache_status,
         commands::cache::cache_clear,
         commands::cache::cache_set_limit,
+        commands::sync::sync_now,
     ]);
 
     builder

@@ -69,6 +69,9 @@ function renderApp() {
           loadRemoteImages: false,
           undoSendSeconds: 10,
           afterSave: "show",
+          syncIntervalSeconds: 60,
+          notifications: "full",
+          closeToTray: true,
         }}
       >
         <AccountsProvider>

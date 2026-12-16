@@ -18,8 +18,9 @@ This file separates known requirements from unresolved implementation choices. T
 
 ## 3. Synchronization
 
-- Confirm initial polling interval and whether it is configurable.
-- Define which folders/labels are synchronized by default.
+- **DECIDED (2026-12-12, M6):** poll every 60 seconds by default; configurable (30 s, 1, 2, 5 min).
+- **DECIDED (2026-12-12, M6):** background sync follows the Inbox only and announces unread Inbox mail of the main kind (no Promotions, Social, Updates, Forums, Spam).
+- Define which folders/labels are synchronized by default (beyond the Inbox).
 - Define initial sync depth and cache retention.
 - Decide whether message bodies are cached automatically or fetched on demand.
 - Decide how to handle Gmail History API invalid/expired history IDs and full resync UX.
@@ -155,3 +156,9 @@ To resolve before building:
 
 - **DECIDED (2026-12-11):** no search-scope switch. A search asks Gmail and, in parallel, the local copy; local matches show only while Gmail is pending or unreachable, labelled as coming from this device, and are never mixed with Gmail results. A switch to search only on this device (no query sent to Google) is not built; add it in Settings if wanted.
 - **DECIDED:** the M3 rule "in memory only" now has one exception: the sealed local copy described in §4.
+
+## 17. Decided for M6
+
+- **DECIDED:** toasts show sender and subject, with a private mode (only the number and account) and an off switch; none while the window is open and in front.
+- **DECIDED:** closing the window keeps Relay running in the tray (a setting, on by default); Quit in the tray stops everything.
+- **DECIDED:** when Gmail no longer has history that old, the account starts over from a new baseline and lists are read again. The history id is kept in memory only, so mail that arrives while Relay is closed is not announced afterwards.

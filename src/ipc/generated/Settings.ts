@@ -2,6 +2,7 @@
 import type { AfterSave } from "./AfterSave";
 import type { InboxCategory } from "./InboxCategory";
 import type { InboxLayout } from "./InboxLayout";
+import type { NotifyMode } from "./NotifyMode";
 import type { Theme } from "./Theme";
 
 export type Settings = { theme: Theme, inboxLayout: InboxLayout, hiddenCategories: Array<InboxCategory>, 
@@ -12,4 +13,8 @@ loadRemoteImages: boolean,
 /**
  * How long a message is held so that sending can be undone.
  */
-undoSendSeconds: number, afterSave: AfterSave, cacheLimitMb: number, };
+undoSendSeconds: number, afterSave: AfterSave, cacheLimitMb: number, syncIntervalSeconds: number, notifications: NotifyMode, 
+/**
+ * Closing the window hides it to the tray instead of quitting.
+ */
+closeToTray: boolean, };

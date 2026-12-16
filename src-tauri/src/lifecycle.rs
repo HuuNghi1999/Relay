@@ -21,7 +21,6 @@ impl Default for LifecycleState {
 }
 
 impl LifecycleState {
-    #[cfg_attr(not(debug_assertions), allow(dead_code))] // toggled from settings in M6
     pub fn set_close_to_tray(&self, enabled: bool) {
         self.close_to_tray.store(enabled, Ordering::Relaxed);
     }

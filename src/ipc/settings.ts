@@ -3,10 +3,11 @@ import { call } from "./client";
 import type { AfterSave } from "./generated/AfterSave";
 import type { InboxCategory } from "./generated/InboxCategory";
 import type { InboxLayout } from "./generated/InboxLayout";
+import type { NotifyMode } from "./generated/NotifyMode";
 import type { Settings } from "./generated/Settings";
 import type { Theme } from "./generated/Theme";
 
-export type { AfterSave, InboxCategory, InboxLayout, Settings, Theme };
+export type { AfterSave, InboxCategory, InboxLayout, NotifyMode, Settings, Theme };
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: "system",
@@ -16,11 +17,16 @@ export const DEFAULT_SETTINGS: Settings = {
   undoSendSeconds: 10,
   afterSave: "show",
   cacheLimitMb: 500,
+  syncIntervalSeconds: 60,
+  notifications: "full",
+  closeToTray: true,
 };
 
 const THEMES: ReadonlySet<string> = new Set<Theme>(["light", "dark", "system"]);
 
 const AFTER_SAVE: ReadonlySet<string> = new Set<AfterSave>(["show", "folder", "nothing"]);
+
+const NOTIFY_MODES: ReadonlySet<string> = new Set<NotifyMode>(["full", "private", "off"]);
 
 const LAYOUTS: ReadonlySet<string> = new Set<InboxLayout>(["categories", "single"]);
 const HIDEABLE: ReadonlySet<string> = new Set<InboxCategory>([
@@ -46,6 +52,9 @@ export function isSettings(value: unknown): value is Settings {
     typeof (value as Record<string, unknown>).undoSendSeconds === "number" &&
     oneOf(AFTER_SAVE, (value as Record<string, unknown>).afterSave) &&
     typeof (value as Record<string, unknown>).cacheLimitMb === "number" &&
+    typeof (value as Record<string, unknown>).syncIntervalSeconds === "number" &&
+    oneOf(NOTIFY_MODES, (value as Record<string, unknown>).notifications) &&
+    typeof (value as Record<string, unknown>).closeToTray === "boolean" &&
     Array.isArray(hiddenCategories) &&
     hiddenCategories.every((c) => oneOf(HIDEABLE, c))
   );
@@ -79,6 +88,18 @@ export function settingsSetLoadRemoteImages(load: boolean): Promise<Settings> {
 
 export function settingsSetAfterSave(choice: AfterSave): Promise<Settings> {
   return validated(call("settings_set_after_save", { choice }));
+}
+
+export function settingsSetSyncInterval(seconds: number): Promise<Settings> {
+  return validated(call("settings_set_sync_interval", { seconds }));
+}
+
+export function settingsSetNotifications(mode: NotifyMode): Promise<Settings> {
+  return validated(call("settings_set_notifications", { mode }));
+}
+
+export function settingsSetCloseToTray(enabled: boolean): Promise<Settings> {
+  return validated(call("settings_set_close_to_tray", { enabled }));
 }
 
 export function settingsSetUndoSend(seconds: number): Promise<Settings> {

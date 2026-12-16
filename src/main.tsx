@@ -8,6 +8,7 @@ import "./design/base.css";
 import "./ui/ui.css";
 import { DEFAULT_SETTINGS, settingsGet } from "./ipc/settings";
 import type { Settings } from "./ipc/settings";
+import { SyncProvider } from "./mail/SyncProvider";
 import { InboxSettingsProvider } from "./settings/InboxSettingsProvider";
 import { ThemeProvider } from "./theme/ThemeProvider";
 
@@ -28,7 +29,9 @@ async function start() {
       <ThemeProvider initial={settings}>
         <InboxSettingsProvider initial={settings}>
           <AccountsProvider>
-            <App />
+            <SyncProvider>
+              <App />
+            </SyncProvider>
           </AccountsProvider>
         </InboxSettingsProvider>
       </ThemeProvider>

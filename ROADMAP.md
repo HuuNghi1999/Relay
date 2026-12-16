@@ -104,6 +104,8 @@ Acceptance:
 
 ## M6 — Background sync and notifications
 
+Progress: built, with automated tests only: the sync engine (History API, per-account back-off), toasts with grouping and a private mode, click to open, lists that refresh, check on focus and reconnect, close-to-tray setting. Toast clicks, packaged-build behaviour, a real sleep and wake and real Gmail history answers are untested. See `docs/M6_NOTES.md`.
+
 Goals:
 - Per-account sync engine.
 - Gmail History API incremental sync.

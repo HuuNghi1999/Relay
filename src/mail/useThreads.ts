@@ -5,6 +5,7 @@ import { mailThreadsList } from "../ipc/mail";
 import type { MailboxRef, MailPage, MailThreadSummary } from "../ipc/mail";
 import { gather } from "./gather";
 import type { Arrival } from "./gather";
+import { useSyncVersion } from "./SyncProvider";
 
 export interface Waiting {
   accountId: number;
@@ -82,6 +83,8 @@ export function useThreads(accountIds: number[], mailbox: MailboxRef) {
   // Serialized so equal values on re-render do not refetch.
   const mailboxKey = JSON.stringify(mailbox);
   const accountsKey = accountIds.join();
+  // Background sync found new mail: read the list again without clearing it.
+  const synced = useSyncVersion();
 
   const update = useCallback((change: (ready: Ready) => Ready) => {
     setState((s) => (s.status === "ready" ? change(s) : s));
@@ -123,7 +126,7 @@ export function useThreads(accountIds: number[], mailbox: MailboxRef) {
       request.current += 1;
       cancel();
     };
-  }, [accountsKey, mailboxKey, version, update]);
+  }, [accountsKey, mailboxKey, version, synced, update]);
 
   const refresh = useCallback(() => {
     setState({ status: "loading" });

@@ -13,6 +13,7 @@ pub mod parse;
 pub mod recovery;
 pub mod sanitize;
 pub mod staged;
+pub mod sync;
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};

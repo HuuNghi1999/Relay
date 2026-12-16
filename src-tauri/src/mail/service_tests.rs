@@ -1,5 +1,6 @@
 //! Mail service tests against a fake Google with two synthetic accounts.
 
+use std::sync::Mutex;
 use std::time::Duration;
 
 use super::*;
@@ -16,6 +17,29 @@ fn thread_json(id: &str, who: &str, date: u64, labels: &str) -> String {
         "headers":[{{"name":"From","value":"{who} <{who}@example.test>"}},{{"name":"Subject","value":"Subject {id}"}}],
         "body":{{"size":10,"data":"PHA-aGk8L3A-PGltZyBzcmM9Imh0dHBzOi8vdC50ZXN0L3AiPg"}}}}}}]}}"#
     )
+}
+
+/// Mail arrives for A (unread) and B (already read) after history id 100.
+fn history(line: &str, is_a: bool) -> (u16, String) {
+    let (thread, message, labels) = if is_a {
+        ("a1", "m-a1", r#""INBOX","UNREAD""#)
+    } else {
+        ("b1", "m-b1", r#""INBOX""#)
+    };
+    let added = format!(
+        r#"{{"id":"9","messagesAdded":[{{"message":{{"id":"{message}","threadId":"{thread}","labelIds":[{labels}]}}}}]}}"#
+    );
+    if line.contains("startHistoryId=100&") {
+        return (200, format!(r#"{{"history":[{added}],"historyId":"105"}}"#));
+    }
+    // Gmail repeating itself.
+    if line.contains("startHistoryId=105&") {
+        return (200, format!(r#"{{"history":[{added}],"historyId":"110"}}"#));
+    }
+    if line.contains("startHistoryId=110&") {
+        return (200, r#"{"historyId":"110"}"#.into());
+    }
+    (404, "{}".into())
 }
 
 /// Account A answers to token "at-a", B to "at-b". `broken_b` makes B fail.
@@ -37,6 +61,12 @@ fn route(request: &str, broken_b: bool) -> (u16, String) {
         return (403, "{}".into());
     }
     let who = if is_a { "a" } else { "b" };
+    if line.starts_with("GET /gmail/profile") {
+        return (200, r#"{"historyId":"100"}"#.into());
+    }
+    if line.starts_with("GET /gmail/history?") {
+        return history(&line, is_a);
+    }
     if line.contains("/labels/INBOX") {
         return (200, r#"{"id":"INBOX","threadsUnread":3}"#.into());
     }
@@ -1051,4 +1081,138 @@ async fn local_search_says_so_when_this_device_keeps_nothing() {
         .await
         .unwrap_err();
     assert!(matches!(error, AppError::InvalidInput(_)));
+}
+
+#[derive(Default)]
+struct Recorder {
+    notices: Mutex<Vec<super::sync::Notice>>,
+    changes: Mutex<Vec<(i64, bool)>>,
+    passes: Mutex<Vec<(usize, usize)>>,
+}
+
+impl super::sync::Sink for Recorder {
+    fn changed(&self, account_id: i64, new_mail: bool) {
+        self.changes.lock().unwrap().push((account_id, new_mail));
+    }
+    fn announce(&self, notice: super::sync::Notice) {
+        self.notices.lock().unwrap().push(notice);
+    }
+    fn checked(&self, accounts: usize, failing: usize) {
+        self.passes.lock().unwrap().push((accounts, failing));
+    }
+}
+
+fn engine(f: &Fixture) -> (Arc<super::sync::SyncEngine>, Arc<Recorder>) {
+    let sink = Arc::new(Recorder::default());
+    (
+        super::sync::SyncEngine::new(Arc::clone(&f.mail), sink.clone()),
+        sink,
+    )
+}
+
+fn gmail_calls(f: &Fixture, path: &str) -> usize {
+    f.server
+        .requests()
+        .iter()
+        .filter(|r| r.starts_with(&format!("GET /gmail/{path}")))
+        .count()
+}
+
+#[tokio::test]
+async fn the_first_answer_is_a_baseline_and_announces_nothing() {
+    let f = fixture(false).await;
+    let (engine, sink) = engine(&f);
+    engine.round(true).await;
+    assert_eq!(*sink.passes.lock().unwrap(), [(2, 0)]);
+    assert_eq!(gmail_calls(&f, "profile"), 2, "one per account");
+    assert_eq!(gmail_calls(&f, "history"), 0);
+    assert!(sink.notices.lock().unwrap().is_empty());
+    assert!(sink.changes.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn new_unread_mail_is_announced_once_with_who_and_what() {
+    let f = fixture(false).await;
+    let (engine, sink) = engine(&f);
+    engine.round(true).await; // baseline: history id 100
+    engine.round(true).await;
+    {
+        let notices = sink.notices.lock().unwrap();
+        assert_eq!(notices.len(), 1, "B's message was already read");
+        let notice = &notices[0];
+        assert_eq!(notice.account_id, f.a);
+        assert_eq!(notice.account_email, "a@example.test");
+        assert_eq!(notice.total, 1);
+        assert_eq!(notice.items[0].thread_id, "a1");
+        assert_eq!(notice.items[0].sender, "alice");
+        assert_eq!(notice.items[0].subject, "Subject a1");
+    }
+    let mut changes = sink.changes.lock().unwrap().clone();
+    changes.sort_unstable();
+    assert_eq!(changes, [(f.a, true), (f.b, false)]);
+
+    // Gmail repeats the same message: no second announcement.
+    engine.round(true).await;
+    assert_eq!(sink.notices.lock().unwrap().len(), 1);
+    // Nothing changed after that.
+    let before = sink.changes.lock().unwrap().len();
+    engine.round(true).await;
+    assert_eq!(sink.changes.lock().unwrap().len(), before);
+}
+
+#[tokio::test]
+async fn with_notifications_off_lists_still_learn_of_new_mail() {
+    let f = fixture(false).await;
+    let (engine, sink) = engine(&f);
+    engine.round(false).await;
+    engine.round(false).await;
+    assert!(sink.notices.lock().unwrap().is_empty());
+    assert!(sink.changes.lock().unwrap().contains(&(f.a, true)));
+    assert_eq!(
+        gmail_calls(&f, "threads/"),
+        0,
+        "no look-ups were made for toasts"
+    );
+}
+
+#[tokio::test]
+async fn history_that_is_too_old_starts_over_and_refreshes() {
+    let f = fixture(false).await;
+    let (engine, sink) = engine(&f);
+    engine.start_from(f.a, "1");
+    engine.start_from(f.b, "1");
+    engine.round(true).await;
+    let mut changes = sink.changes.lock().unwrap().clone();
+    changes.sort_unstable();
+    assert_eq!(changes, [(f.a, false), (f.b, false)]);
+    assert!(sink.notices.lock().unwrap().is_empty());
+    // From now on it asks from the new baseline.
+    engine.round(true).await;
+    assert!(
+        f.server
+            .requests()
+            .iter()
+            .any(|r| r.starts_with("GET /gmail/history?startHistoryId=100&"))
+    );
+}
+
+#[tokio::test]
+async fn one_account_failing_does_not_stop_the_others_and_is_left_alone_for_a_while() {
+    let f = fixture(true).await; // B is refused
+    let (engine, sink) = engine(&f);
+    engine.round(true).await; // A's baseline works, B's fails
+    engine.round(true).await; // A hears of new mail
+    assert_eq!(sink.notices.lock().unwrap().len(), 1);
+    let asked_b = |f: &Fixture| {
+        f.server
+            .requests()
+            .iter()
+            .filter(|r| r.to_ascii_lowercase().contains("bearer at-b"))
+            .count()
+    };
+    let before = asked_b(&f);
+    engine.round(true).await;
+    assert_eq!(asked_b(&f), before, "B is not asked again straight away");
+    // Every pass says how many accounts were asked and how many are failing.
+    assert_eq!(*sink.passes.lock().unwrap(), [(2, 1), (2, 1), (2, 1)]);
 }

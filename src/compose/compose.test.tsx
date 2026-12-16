@@ -63,6 +63,9 @@ async function start(undoSendSeconds = 0) {
         loadRemoteImages: false,
         undoSendSeconds,
         afterSave: "show",
+        syncIntervalSeconds: 60,
+        notifications: "full",
+        closeToTray: true,
       }}
     >
       <AccountsProvider>
@@ -435,6 +438,9 @@ describe("drafts", () => {
           loadRemoteImages: false,
           undoSendSeconds: 0,
           afterSave: "show",
+          syncIntervalSeconds: 60,
+          notifications: "full",
+          closeToTray: true,
         }}
       >
         <AccountsProvider>

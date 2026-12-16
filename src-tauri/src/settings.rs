@@ -13,6 +13,11 @@ const IMAGES_KEY: &str = "load_remote_images";
 const UNDO_KEY: &str = "undo_send_seconds";
 const AFTER_SAVE_KEY: &str = "after_save_attachment";
 const CACHE_LIMIT_KEY: &str = "cache_limit_mb";
+const SYNC_INTERVAL_KEY: &str = "sync_interval_seconds";
+const NOTIFY_KEY: &str = "notifications";
+const CLOSE_TO_TRAY_KEY: &str = "close_to_tray";
+/// How often Gmail is asked for changes, in seconds.
+pub const SYNC_INTERVAL_CHOICES: [u32; 4] = [30, 60, 120, 300];
 /// Megabytes the local mail copy may take. 0 keeps nothing.
 pub const CACHE_LIMIT_CHOICES: [u32; 5] = [0, 100, 250, 500, 1000];
 /// The delays offered; 0 sends at once.
@@ -51,6 +56,37 @@ impl Theme {
             Theme::Light => Some(tauri::Theme::Light),
             Theme::Dark => Some(tauri::Theme::Dark),
             Theme::System => None,
+        }
+    }
+}
+
+/// What a notification for new mail shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum NotifyMode {
+    /// Sender and subject.
+    Full,
+    /// Only how many messages and for which account.
+    Private,
+    Off,
+}
+
+impl NotifyMode {
+    fn as_str(self) -> &'static str {
+        match self {
+            NotifyMode::Full => "full",
+            NotifyMode::Private => "private",
+            NotifyMode::Off => "off",
+        }
+    }
+
+    fn parse(value: &str) -> Option<Self> {
+        match value {
+            "full" => Some(NotifyMode::Full),
+            "private" => Some(NotifyMode::Private),
+            "off" => Some(NotifyMode::Off),
+            _ => None,
         }
     }
 }
@@ -166,6 +202,10 @@ pub struct Settings {
     pub undo_send_seconds: u32,
     pub after_save: AfterSave,
     pub cache_limit_mb: u32,
+    pub sync_interval_seconds: u32,
+    pub notifications: NotifyMode,
+    /// Closing the window hides it to the tray instead of quitting.
+    pub close_to_tray: bool,
 }
 
 impl Default for Settings {
@@ -178,6 +218,9 @@ impl Default for Settings {
             undo_send_seconds: 10,
             after_save: AfterSave::Show,
             cache_limit_mb: 500,
+            sync_interval_seconds: 60,
+            notifications: NotifyMode::Full,
+            close_to_tray: true,
         }
     }
 }
@@ -232,6 +275,16 @@ pub fn load(conn: &Connection) -> Result<Settings, AppError> {
         .and_then(|v| v.parse().ok())
         .filter(|v| CACHE_LIMIT_CHOICES.contains(v))
         .unwrap_or(defaults.cache_limit_mb);
+    let sync_interval_seconds = read(conn, SYNC_INTERVAL_KEY)?
+        .and_then(|v| v.parse().ok())
+        .filter(|v| SYNC_INTERVAL_CHOICES.contains(v))
+        .unwrap_or(defaults.sync_interval_seconds);
+    let notifications = read(conn, NOTIFY_KEY)?
+        .as_deref()
+        .and_then(NotifyMode::parse)
+        .unwrap_or(defaults.notifications);
+    // Anything but an exact "false" keeps closing to the tray.
+    let close_to_tray = read(conn, CLOSE_TO_TRAY_KEY)?.as_deref() != Some("false");
     Ok(Settings {
         theme,
         inbox_layout,
@@ -240,6 +293,9 @@ pub fn load(conn: &Connection) -> Result<Settings, AppError> {
         undo_send_seconds,
         after_save,
         cache_limit_mb,
+        sync_interval_seconds,
+        notifications,
+        close_to_tray,
     })
 }
 
@@ -272,6 +328,25 @@ pub fn save_cache_limit_mb(conn: &Connection, megabytes: u32) -> Result<(), AppE
         return Err(AppError::InvalidInput("Unknown cache size."));
     }
     write(conn, CACHE_LIMIT_KEY, &megabytes.to_string())
+}
+
+pub fn save_sync_interval(conn: &Connection, seconds: u32) -> Result<(), AppError> {
+    if !SYNC_INTERVAL_CHOICES.contains(&seconds) {
+        return Err(AppError::InvalidInput("Unknown check interval."));
+    }
+    write(conn, SYNC_INTERVAL_KEY, &seconds.to_string())
+}
+
+pub fn save_notifications(conn: &Connection, mode: NotifyMode) -> Result<(), AppError> {
+    write(conn, NOTIFY_KEY, mode.as_str())
+}
+
+pub fn save_close_to_tray(conn: &Connection, enabled: bool) -> Result<(), AppError> {
+    write(
+        conn,
+        CLOSE_TO_TRAY_KEY,
+        if enabled { "true" } else { "false" },
+    )
 }
 
 pub fn save_undo_send_seconds(conn: &Connection, seconds: u32) -> Result<(), AppError> {
@@ -348,6 +423,32 @@ mod tests {
         assert!(!load(&c).unwrap().load_remote_images);
         write(&c, IMAGES_KEY, "yes").unwrap();
         assert!(!load(&c).unwrap().load_remote_images);
+    }
+
+    #[test]
+    fn background_settings_have_safe_defaults_and_refuse_unknown_values() {
+        let c = conn();
+        let s = load(&c).unwrap();
+        assert_eq!(s.sync_interval_seconds, 60);
+        assert_eq!(s.notifications, NotifyMode::Full);
+        assert!(s.close_to_tray);
+        save_sync_interval(&c, 300).unwrap();
+        assert!(save_sync_interval(&c, 1).is_err());
+        save_notifications(&c, NotifyMode::Private).unwrap();
+        save_close_to_tray(&c, false).unwrap();
+        let s = load(&c).unwrap();
+        assert_eq!(
+            (s.sync_interval_seconds, s.notifications, s.close_to_tray),
+            (300, NotifyMode::Private, false)
+        );
+        write(&c, NOTIFY_KEY, "shout").unwrap();
+        write(&c, SYNC_INTERVAL_KEY, "2").unwrap();
+        write(&c, CLOSE_TO_TRAY_KEY, "maybe").unwrap();
+        let s = load(&c).unwrap();
+        assert_eq!(
+            (s.sync_interval_seconds, s.notifications, s.close_to_tray),
+            (60, NotifyMode::Full, true)
+        );
     }
 
     #[test]
