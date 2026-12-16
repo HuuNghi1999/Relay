@@ -18,7 +18,7 @@ This file separates known requirements from unresolved implementation choices. T
 
 ## 3. Synchronization
 
-- **DECIDED (2026-12-12, M6):** poll every 60 seconds by default; configurable (30 s, 1, 2, 5 min).
+- **DECIDED (2026-12-12, M6):** poll every 60 seconds by default; configurable (10 s, 30 s, 1, 2, 5 min).
 - **DECIDED (2026-12-12, M6):** background sync follows the Inbox only and announces unread Inbox mail of the main kind (no Promotions, Social, Updates, Forums, Spam).
 - Define which folders/labels are synchronized by default (beyond the Inbox).
 - Define initial sync depth and cache retention.

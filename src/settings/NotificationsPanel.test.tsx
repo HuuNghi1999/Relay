@@ -54,6 +54,14 @@ describe("notification settings", () => {
     expect(screen.getByRole("checkbox", { name: /Keep running in the tray/ })).toBeChecked();
   });
 
+  it("offers checking every 10 seconds", async () => {
+    vi.mocked(settingsSetSyncInterval).mockResolvedValue({ ...base, syncIntervalSeconds: 10 });
+    renderPanel();
+    await userEvent.click(screen.getByRole("radio", { name: "Every 10 seconds" }));
+    expect(settingsSetSyncInterval).toHaveBeenCalledWith(10);
+    expect(await screen.findByRole("radio", { name: "Every 10 seconds" })).toBeChecked();
+  });
+
   it("saves a new check interval", async () => {
     vi.mocked(settingsSetSyncInterval).mockResolvedValue({ ...base, syncIntervalSeconds: 300 });
     renderPanel();

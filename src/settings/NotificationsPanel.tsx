@@ -5,7 +5,7 @@ import { Banner } from "../ui/Banner";
 import { useInboxSettings } from "./InboxSettingsProvider";
 
 /** The same values Rust accepts. */
-const INTERVALS = [30, 60, 120, 300] as const;
+const INTERVALS = [10, 30, 60, 120, 300] as const;
 const MODES: readonly NotifyMode[] = ["full", "private", "off"];
 
 export function NotificationsPanel() {

@@ -17,7 +17,7 @@ const SYNC_INTERVAL_KEY: &str = "sync_interval_seconds";
 const NOTIFY_KEY: &str = "notifications";
 const CLOSE_TO_TRAY_KEY: &str = "close_to_tray";
 /// How often Gmail is asked for changes, in seconds.
-pub const SYNC_INTERVAL_CHOICES: [u32; 4] = [30, 60, 120, 300];
+pub const SYNC_INTERVAL_CHOICES: [u32; 5] = [10, 30, 60, 120, 300];
 /// Megabytes the local mail copy may take. 0 keeps nothing.
 pub const CACHE_LIMIT_CHOICES: [u32; 5] = [0, 100, 250, 500, 1000];
 /// The delays offered; 0 sends at once.
@@ -432,6 +432,9 @@ mod tests {
         assert_eq!(s.sync_interval_seconds, 60);
         assert_eq!(s.notifications, NotifyMode::Full);
         assert!(s.close_to_tray);
+        save_sync_interval(&c, 10).unwrap();
+        assert_eq!(load(&c).unwrap().sync_interval_seconds, 10);
+        assert!(save_sync_interval(&c, 5).is_err());
         save_sync_interval(&c, 300).unwrap();
         assert!(save_sync_interval(&c, 1).is_err());
         save_notifications(&c, NotifyMode::Private).unwrap();
