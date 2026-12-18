@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import type { SyntheticEvent } from "react";
 import { strings } from "../i18n/strings";
+import { lockBrowser } from "../shell/lockBrowser";
 import { foldQuoted } from "./foldQuoted";
 
 interface MessageFrameProps {
@@ -85,6 +86,8 @@ export function MessageFrame({
     (event: SyntheticEvent<HTMLIFrameElement>) => {
       const doc = event.currentTarget.contentDocument;
       if (!doc?.body) return;
+      // The frame is its own document, with its own menu and keys.
+      if (import.meta.env.PROD) lockBrowser(doc);
       tidyBlockedImages(doc);
       const history = foldHistory ? foldQuoted(doc, strings.compose.showQuoted) : null;
       // The root is never shorter than the frame, so folding back reads the body.

@@ -9,6 +9,7 @@ import "./ui/ui.css";
 import { DEFAULT_SETTINGS, settingsGet } from "./ipc/settings";
 import type { Settings } from "./ipc/settings";
 import { SyncProvider } from "./mail/SyncProvider";
+import { lockBrowser } from "./shell/lockBrowser";
 import { InboxSettingsProvider } from "./settings/InboxSettingsProvider";
 import { ThemeProvider } from "./theme/ThemeProvider";
 
@@ -18,6 +19,7 @@ import { ThemeProvider } from "./theme/ThemeProvider";
  * back to defaults rather than showing nothing.
  */
 async function start() {
+  if (import.meta.env.PROD) lockBrowser(document);
   let settings: Settings = DEFAULT_SETTINGS;
   try {
     settings = await settingsGet();
