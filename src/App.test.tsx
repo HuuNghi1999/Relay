@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { installMatchMedia } from "./test/matchMedia";
 
 vi.mock("./ipc/mail", () => ({
+  mailDraftRecover: vi.fn(() => Promise.resolve(null)),
   mailThreadsList: vi.fn(() => Promise.resolve({ threads: [], next: [], failures: [] })),
   mailInfo: vi.fn(() => Promise.resolve({ inboxUnread: 0, labels: [], failures: [] })),
 }));
@@ -27,15 +28,29 @@ vi.mock("./ipc/windowControls", () => ({
 
 import { AccountsProvider } from "./accounts/AccountsProvider";
 import App from "./App";
+import { InboxSettingsProvider } from "./settings/InboxSettingsProvider";
 import { ThemeProvider } from "./theme/ThemeProvider";
 
 function renderApp() {
   installMatchMedia(false);
   render(
     <ThemeProvider initial={{ theme: "system" }}>
-      <AccountsProvider>
-        <App />
-      </AccountsProvider>
+      <InboxSettingsProvider
+        initial={{
+          inboxLayout: "single",
+          hiddenCategories: [],
+          loadRemoteImages: false,
+          undoSendSeconds: 10,
+          afterSave: "show",
+          syncIntervalSeconds: 60,
+          notifications: "full",
+          closeToTray: true,
+        }}
+      >
+        <AccountsProvider>
+          <App />
+        </AccountsProvider>
+      </InboxSettingsProvider>
     </ThemeProvider>,
   );
 }

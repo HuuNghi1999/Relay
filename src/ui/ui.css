@@ -245,6 +245,17 @@
   background: var(--rl-error-container);
   color: var(--rl-on-error-container);
 }
+.rl-banner--warning {
+  align-items: flex-start;
+  padding: var(--rl-gutter-sm);
+  border-color: var(--rl-warning);
+  background: var(--rl-warning-container);
+}
+.rl-banner--warning > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--rl-warning);
+}
 .rl-banner__text {
   flex: 1;
 }

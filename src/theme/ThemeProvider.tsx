@@ -18,7 +18,12 @@ function systemPrefersDark(): boolean {
   return typeof window.matchMedia === "function" && window.matchMedia(DARK_QUERY).matches;
 }
 
-export function ThemeProvider({ initial, children }: { initial: Settings; children: ReactNode }) {
+interface ThemeProviderProps {
+  initial: Pick<Settings, "theme">;
+  children: ReactNode;
+}
+
+export function ThemeProvider({ initial, children }: ThemeProviderProps) {
   const [preference, setPreference] = useState<Theme>(initial.theme);
   const [systemDark, setSystemDark] = useState<boolean>(systemPrefersDark);
 

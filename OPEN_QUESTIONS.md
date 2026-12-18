@@ -18,19 +18,19 @@ This file separates known requirements from unresolved implementation choices. T
 
 ## 3. Synchronization
 
-- Confirm initial polling interval and whether it is configurable.
-- Define which folders/labels are synchronized by default.
+- **DECIDED (2026-12-12, M6):** poll every 60 seconds by default; configurable (10 s, 30 s, 1, 2, 5 min).
+- **DECIDED (2026-12-12, M6):** background sync follows the Inbox only and announces unread Inbox mail of the main kind (no Promotions, Social, Updates, Forums, Spam).
+- Define which folders/labels are synchronized by default (beyond the Inbox).
 - Define initial sync depth and cache retention.
 - Decide whether message bodies are cached automatically or fetched on demand.
 - Decide how to handle Gmail History API invalid/expired history IDs and full resync UX.
 
 ## 4. Local encryption and cache
 
-- Choose the SQLite at-rest encryption strategy.
-- Define key storage and recovery behavior.
-- Define whether cache is per-account or shared database with account partitioning.
-- Define cache size limit and eviction policy.
-- Confirm exactly what Clear Cache removes.
+- **DECIDED (2026-12-11, M5b):** at-rest protection is AES-256-GCM in the app (not SQLCipher); the key is random, sealed with DPAPI in `cache.key`; if it cannot be read a new key is made and older entries are dropped. The FTS5 index is in memory only and rebuilt at start.
+- **DECIDED:** one table in `relay.db`, partitioned by account id, removed with the account.
+- **DECIDED:** default limit 500 MB (Off, 100 MB, 250 MB, 500 MB, 1 GB); the least recently kept conversations go first.
+- **DECIDED:** what is kept is the list rows shown and the text of opened conversations; Spam and Trash are not kept. Clear Cache removes all of it, never anything in Gmail.
 
 ## 5. Notifications
 
@@ -97,24 +97,35 @@ This file separates known requirements from unresolved implementation choices. T
 
 - **DECIDED:** mail data is cached **in memory only**; nothing from messages is written to disk. At-rest encryption is chosen before any persistent mail cache (local search, offline reading).
 - **DECIDED:** show sanitized HTML in an isolated context with **remote images blocked by default** (per-message opt-in); links show their real address before opening. Safe rendering moves from M7 into M3.
-- **DECIDED:** opening an unread conversation marks it read in Gmail (delivered with the actions, M3b).
+- **DECIDED (2026-12-08):** the user can turn on automatic loading of remote images in Settings. Off by default; never applies to spam.
+- **DECIDED:** opening an unread conversation marks it read in Gmail (built).
 - **DECIDED:** refresh on launch, on mailbox/account change, and by button. No periodic fetching until M6.
 - M3 is delivered in two stages: M3a (read) and M3b (actions).
 
-## 14. Inbox categories and spam (decided, not built yet)
+### Decided for M4 (2026-12-08)
 
-- **DECIDED:** Inbox has two layouts, "all in one list" and "by category" (Primary, Promotions, Social, Updates, Forums). The choice is available both in Settings and on the Inbox itself.
-- **DECIDED:** "by category" is the default.
-- **DECIDED:** individual category tabs can be hidden; mail from a hidden category is shown under Primary so nothing disappears.
+- **DECIDED:** drafts are autosaved to Gmail Drafts. While Gmail cannot be reached or saving fails, one **encrypted** copy is also kept on disk (key tied to the Windows user) and removed once Gmail has it. This is the only exception to "nothing from mail on disk".
+- **DECIDED:** composing is plain text. Quoted originals in replies and forwards are plain text.
+- **DECIDED:** Undo Send holds a message for 10 seconds by default; changeable in Settings, including off.
+- **DECIDED:** attachments of spam messages cannot be downloaded; "Not spam" comes first.
+- M4 is delivered in stages: M4a (compose, reply, forward, send), M4b (drafts), M4c (attachments). Per-account signatures are left for later.
+- **Assumed in M4b, to confirm:** a draft with formatting written elsewhere can be continued after a warning that only the text is kept; a draft with attachments cannot be edited in Relay until M4c.
+
+## 14. Inbox categories and spam (built; real-mail checks pending)
+
+- **DECIDED (built):** Inbox has two layouts, "all in one list" and "by category" (Primary, Promotions, Social, Updates, Forums). The choice is available both in Settings and on the Inbox itself.
+- **DECIDED (built):** "by category" is the default.
+- **DECIDED (built):** individual category tabs can be hidden; mail from a hidden category is shown under Primary so nothing disappears.
 - **DECIDED:** future notifications (M6) cover Primary mail only by default, changeable in Settings.
-- **DECIDED:** Spam stays its own mailbox and never appears in Inbox. Spam messages get a warning banner, no "Load images", links that cannot be opened (address shown only), and no unread count next to Spam.
+- **DECIDED (built):** Spam stays its own mailbox and never appears in Inbox. Spam messages get a warning banner, no "Load images", links that cannot be opened (address shown only), and no unread count next to Spam.
+- Spam attachments stay blocked (decided for M4, §13).
 - To check with real accounts: that the Primary tab matches Gmail web, including when tabs are turned off in Gmail.
-- Later (with M3b actions): "Not spam", "Report spam", moving a message to another category.
-- **DECIDED (not built):** read/unread must be clearly distinct in both themes: read rows use muted text, unread rows use full-strength bold text on a lighter row background (a change from the design's bold-and-dot only). Final visuals pending design exploration.
-- **DECIDED (not built):** visuals follow option A for both inbox categories (tab bar under the header) and read/unread (tonal rows, weight and dot). Light theme uses a stronger read-row background (`#E7E7F3`) than first proposed. Values are in `docs/design/relay-ui-options.html` under "Developer values".
-- **DECIDED (not built):** the Inbox layout switch is two text buttons, "By category" and "All in one list", beside Refresh. Category settings are opened from Settings.
-- **DECIDED (not built):** each account gets a colour dot next to its address (list chips, account switcher, reader header, Settings). Colour never replaces the address and avoids the primary, error, warning and success colours. To finalize: the number of colours (three are drawn) and whether the user can change them.
-- Later (with M3b actions): row checkboxes for bulk actions; keyboard shortcuts such as J / K; a "Not spam" button with a short hint in spam messages.
+- **Built:** "Not spam" and "Report spam". **Built:** moving a conversation to another category.
+- **DECIDED (built):** read/unread must be clearly distinct in both themes: read rows use muted text, unread rows use full-strength bold text on a lighter row background (a change from the design's bold-and-dot only). Hover and keyboard focus are built; the selected-row style (stronger tint and a primary-colour edge) came with row selection.
+- **DECIDED (built):** visuals follow option A for both inbox categories (tab bar under the header) and read/unread (tonal rows, weight and dot). After trying the app, the light read-row background is `#EDEDF9` (slightly stronger than first proposed) and unread text uses weight 500 with a regular-weight date. `src/design/tokens.css` and `src/shell/shell.css` are the source of truth; `docs/design/relay-ui-options.html` still shows the earlier values.
+- **DECIDED (built):** the Inbox layout switch is two text buttons, "By category" and "All in one list", beside Refresh. Category settings are opened from Settings.
+- **DECIDED (built):** each account gets a colour dot next to its address (list chips, account switcher, reader header, Settings). Colour never replaces the address and avoids the primary, error, warning and success colours. Six colours are assigned automatically from the account id; the user cannot change them yet. A seventh account reuses the first colour, and an account that is removed and added again may get another colour.
+- **Built:** row checkboxes for bulk actions; J / K (with X, S and Escape) in the list. The "Not spam" button with a short hint is built.
 - **DECIDED:** no "delete all spam" button.
 - **DECIDED:** the theme (Light, Dark, System) is changed only in Settings; no quick toggle in the title bar or elsewhere. It can be revisited if switching often proves inconvenient.
 
@@ -140,3 +151,14 @@ To resolve before building:
 - Which themes to offer.
 - Translucent theme: needs approval as an exception to the "no glassmorphism" style; test Mica/Acrylic support and performance on Windows 10 and 11; decide which surfaces may be translucent (suggested: sidebar and title bar only).
 - Contrast must be checked for every theme, including read/unread rows.
+
+## 16. Decided for M5
+
+- **DECIDED (2026-12-11):** no search-scope switch. A search asks Gmail and, in parallel, the local copy; local matches show only while Gmail is pending or unreachable, labelled as coming from this device, and are never mixed with Gmail results. A switch to search only on this device (no query sent to Google) is not built; add it in Settings if wanted.
+- **DECIDED:** the M3 rule "in memory only" now has one exception: the sealed local copy described in §4.
+
+## 17. Decided for M6
+
+- **DECIDED:** toasts show sender and subject, with a private mode (only the number and account) and an off switch; none while the window is open and in front.
+- **DECIDED:** closing the window keeps Relay running in the tray (a setting, on by default); Quit in the tray stops everything.
+- **DECIDED:** when Gmail no longer has history that old, the account starts over from a new baseline and lists are read again. The history id is kept in memory only, so mail that arrives while Relay is closed is not announced afterwards.

@@ -2,6 +2,11 @@ import { useState } from "react";
 import { AccountsPanel } from "../accounts/AccountsPanel";
 import { strings } from "../i18n/strings";
 import type { Theme } from "../ipc/settings";
+import { AttachmentsPanel } from "../settings/AttachmentsPanel";
+import { InboxPanel } from "../settings/InboxPanel";
+import { NotificationsPanel } from "../settings/NotificationsPanel";
+import { SendingPanel } from "../settings/SendingPanel";
+import { StoragePanel } from "../settings/StoragePanel";
 import { useTheme } from "../theme/ThemeProvider";
 import { Banner } from "../ui/Banner";
 
@@ -11,7 +16,15 @@ const OPTIONS: ReadonlyArray<{ value: Theme; label: string; help: string }> = [
   { value: "system", ...strings.settings.system },
 ];
 
-const SECTIONS = ["appearance", "accounts"] as const;
+const SECTIONS = [
+  "appearance",
+  "inbox",
+  "sending",
+  "attachments",
+  "notifications",
+  "storage",
+  "accounts",
+] as const;
 type Section = (typeof SECTIONS)[number];
 
 export function SettingsView() {
@@ -32,7 +45,13 @@ export function SettingsView() {
           </button>
         ))}
       </nav>
-      {section === "appearance" ? <AppearancePanel /> : <AccountsPanel />}
+      {section === "appearance" ? <AppearancePanel /> : null}
+      {section === "inbox" ? <InboxPanel /> : null}
+      {section === "sending" ? <SendingPanel /> : null}
+      {section === "attachments" ? <AttachmentsPanel /> : null}
+      {section === "notifications" ? <NotificationsPanel /> : null}
+      {section === "storage" ? <StoragePanel /> : null}
+      {section === "accounts" ? <AccountsPanel /> : null}
     </div>
   );
 }

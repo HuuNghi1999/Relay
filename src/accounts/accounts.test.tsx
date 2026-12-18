@@ -5,6 +5,7 @@ import type { AccountsOverview, AccountSummary } from "../ipc/accounts";
 import { installMatchMedia } from "../test/matchMedia";
 
 vi.mock("../ipc/mail", () => ({
+  mailDraftRecover: vi.fn(() => Promise.resolve(null)),
   mailThreadsList: vi.fn(() => Promise.resolve({ threads: [], next: [], failures: [] })),
   mailInfo: vi.fn(() => Promise.resolve({ inboxUnread: 0, labels: [], failures: [] })),
 }));
@@ -36,6 +37,7 @@ vi.mock("../ipc/windowControls", () => ({
 import App from "../App";
 import * as ipc from "../ipc/accounts";
 import { IpcError } from "../ipc/client";
+import { InboxSettingsProvider } from "../settings/InboxSettingsProvider";
 import { ThemeProvider } from "../theme/ThemeProvider";
 import { AccountsProvider } from "./AccountsProvider";
 
@@ -60,9 +62,22 @@ function renderApp() {
   installMatchMedia(false);
   render(
     <ThemeProvider initial={{ theme: "light" }}>
-      <AccountsProvider>
-        <App />
-      </AccountsProvider>
+      <InboxSettingsProvider
+        initial={{
+          inboxLayout: "single",
+          hiddenCategories: [],
+          loadRemoteImages: false,
+          undoSendSeconds: 10,
+          afterSave: "show",
+          syncIntervalSeconds: 60,
+          notifications: "full",
+          closeToTray: true,
+        }}
+      >
+        <AccountsProvider>
+          <App />
+        </AccountsProvider>
+      </InboxSettingsProvider>
     </ThemeProvider>,
   );
 }

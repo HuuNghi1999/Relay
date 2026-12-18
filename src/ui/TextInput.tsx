@@ -1,7 +1,7 @@
-import type { InputHTMLAttributes, ReactNode } from "react";
+import type { ComponentPropsWithRef, ReactNode } from "react";
 import { Kbd } from "./Kbd";
 
-interface TextInputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "aria-label"> {
+interface TextInputProps extends Omit<ComponentPropsWithRef<"input">, "aria-label"> {
   /** Required accessible name (the placeholder is not a label). */
   label: string;
   leadingIcon?: ReactNode;

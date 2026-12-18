@@ -69,6 +69,9 @@ Acceptance:
 
 ## M4 — Compose, drafts, and attachments
 
+Progress: M4a (compose, reply, forward, send, Undo Send) and M4b (drafts) are built; attachments (M4c: saving, attaching, forwarding and editing drafts with files) are built. See
+`docs/M4_NOTES.md`.
+
 Goals:
 - Compose and send.
 - Reply, Reply All, Forward.
@@ -85,6 +88,8 @@ Acceptance:
 
 ## M5 — Search and local cache
 
+Progress: M5a (search on Gmail's servers) and M5b (protected local copy, search on this device, size limit, clearing) are built. Reading from the copy while offline and background download wait for M6. See `docs/M5_NOTES.md`.
+
 Goals:
 - Gmail server search.
 - Search filters and Gmail-style operators.
@@ -98,6 +103,8 @@ Acceptance:
 - Cache size remains bounded according to the chosen policy.
 
 ## M6 — Background sync and notifications
+
+Progress: built, with automated tests only: the sync engine (History API, per-account back-off), toasts with grouping and a private mode, click to open, lists that refresh, check on focus and reconnect, close-to-tray setting, unread count on the tray icon, opening with Windows. Toast clicks, packaged-build behaviour, a real sleep and wake and real Gmail history answers are untested. See `docs/M6_NOTES.md`.
 
 Goals:
 - Per-account sync engine.
@@ -132,6 +139,8 @@ Acceptance:
 - Performance results are measured and recorded.
 
 ## M8 — Release readiness
+
+Progress: started for personal use. Checklist, upgrade and uninstall steps in `docs/RELEASE.md`; the uninstaller removes the startup entry. Hand testing of the installed app is open.
 
 Goals:
 - Installer, update strategy, app identity, signing/distribution investigation.

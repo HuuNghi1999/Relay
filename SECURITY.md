@@ -42,7 +42,15 @@ Some Gmail scopes, especially those allowing access to message content, may trig
 - Before caching sensitive message bodies, choose an encryption-at-rest solution and define key management.
 - Do not hardcode encryption keys.
 - Do not claim local cache is encrypted until the implementation and tests prove it.
-- Provide a clear cache deletion flow.
+- The one thing from mail written to disk (M4b) is a message Gmail Drafts could not take. It is encrypted with Windows data protection (DPAPI) under the app data `drafts/` folder and deleted once Gmail has it, or on send, discard or account removal. This does not protect against software running as the same Windows user.
+- Attachments (M4c) are saved only where the user picks in a dialog that Rust opens; Rust writes the bytes and marks the file as from the internet (Zone.Identifier). Names are sanitised, risky types are confirmed, and spam attachments are refused.
+- Files being attached are read by Rust and held only in memory until the message is sent or the window closes; they are never written to disk here (the encrypted offline copy has text only).
+- Opening an attachment is limited to documents and pictures. The file is written to its own folder under the app cache, marked as downloaded (Zone.Identifier), and cleaned up later; executables, scripts, macro files, svg and html are never opened from Relay.
+- Mail seen in the app is kept in `mail_cache` (M5b) only as AES-256-GCM output, bound to its account and conversation. The key is random and sealed with DPAPI in its own file, so it protects against other Windows users and a copied disk, not against a program running as the same user. The search index is in memory only. Spam and Trash are never kept. Tests check that no readable text reaches the disk, that moved entries and other keys fail, and that the key file does not hold the key. If the key cannot be protected, nothing is kept.
+- Background sync (M6) logs only the kind of failure, never mail. A toast shows sender and subject by default; "Only the number" shows neither. Toasts are shown whether or not the window is open. Toasts are built and clicked in Rust; no new capability was given to the page.
+- "Open Relay when Windows starts" is off until the user turns it on; it writes one quoted path under the current user's Run key and nothing elsewhere.
+- Release builds contain no DevTools (the `devtools` feature stays off) and block the web page menu and the reload, print, save and inspect keys, also inside the message frame. Text fields keep their edit menu.
+- Provide a clear cache deletion flow. Settings → Storage clears the copy (after asking), sets the size limit or turns it off; Gmail is never touched.
 - Keep per-account cache ownership explicit.
 - Ensure removing an account cannot accidentally delete another account's cache.
 

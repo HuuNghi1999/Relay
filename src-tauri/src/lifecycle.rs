@@ -2,9 +2,12 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Window, WindowEvent};
+
+use crate::badge;
 
 /// Shared lifecycle flags. Close-to-tray defaults to on (open question #8
 /// in OPEN_QUESTIONS.md; the product text says "by default").
@@ -21,7 +24,6 @@ impl Default for LifecycleState {
 }
 
 impl LifecycleState {
-    #[cfg_attr(not(debug_assertions), allow(dead_code))] // toggled from settings in M6
     pub fn set_close_to_tray(&self, enabled: bool) {
         self.close_to_tray.store(enabled, Ordering::Relaxed);
     }
@@ -33,8 +35,21 @@ impl LifecycleState {
 
 const MENU_OPEN: &str = "open";
 const MENU_QUIT: &str = "quit";
+const TRAY_ID: &str = "main";
 
-fn show_main_window(app: &AppHandle) {
+/// Paints the unread count onto the tray icon.
+pub fn set_unread(app: &AppHandle, count: u32) {
+    let (Some(tray), Some(icon)) = (app.tray_by_id(TRAY_ID), app.default_window_icon()) else {
+        return;
+    };
+    let (width, height) = (icon.width(), icon.height());
+    let badged = badge::draw(icon.rgba(), width, height, count);
+    // A failure leaves the old icon, which is all that can be done.
+    let _ = tray.set_icon(Some(Image::new_owned(badged, width, height)));
+    let _ = tray.set_tooltip(Some(badge::tooltip(count)));
+}
+
+pub fn show_main_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
         let _ = window.show();
@@ -47,7 +62,7 @@ pub fn setup_tray(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let quit = MenuItem::with_id(app, MENU_QUIT, "Quit", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&open, &quit])?;
 
-    let mut builder = TrayIconBuilder::new()
+    let mut builder = TrayIconBuilder::with_id(TRAY_ID)
         .tooltip("Relay")
         .menu(&menu)
         .show_menu_on_left_click(false)
