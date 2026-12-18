@@ -378,6 +378,31 @@ async fn unread_is_counted_per_visible_tab_across_accounts() {
 }
 
 #[tokio::test]
+async fn a_conversation_just_read_is_not_counted_while_gmail_search_still_lists_it() {
+    let f = fixture(false).await;
+    let count = async || {
+        let counts = f.mail.category_counts(Scope::All, vec![]).await.unwrap();
+        counts[0].unread
+    };
+    let page = f.mail.list(Scope::All, Mailbox::Inbox, None).await.unwrap();
+    let row = page.threads[0].clone();
+    assert_eq!(count().await, 2);
+
+    // The fake keeps answering the search as before, as Gmail can for a while.
+    f.mail
+        .act(row.account_id, &row.id, ThreadAction::MarkRead)
+        .await
+        .unwrap();
+    assert_eq!(count().await, 1);
+
+    f.mail
+        .act(row.account_id, &row.id, ThreadAction::MarkUnread)
+        .await
+        .unwrap();
+    assert_eq!(count().await, 2);
+}
+
+#[tokio::test]
 async fn unchanged_conversations_are_not_fetched_again() {
     let f = fixture(false).await;
     let fetched = || {

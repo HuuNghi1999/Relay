@@ -47,6 +47,25 @@ function add(current: MailPage, accountId: number, incoming: MailPage): MailPage
   };
 }
 
+/**
+ * Lays a freshly read first page over the list. Pages loaded after it stay, with
+ * the place to continue from.
+ */
+function renew(current: MailPage, accountId: number, fresh: MailPage): MailPage {
+  // An account that could not answer keeps its rows as they were.
+  if (fresh.failures.length > 0) return add(current, accountId, { ...fresh, threads: [] });
+  const found = new Set(fresh.threads.map(rowKey));
+  const oldest = Math.min(...fresh.threads.map((t) => t.dateMs));
+  // Without another page, this one is the whole mailbox.
+  const older = (t: MailThreadSummary) =>
+    fresh.next.length > 0 && !found.has(rowKey(t)) && t.dateMs < oldest;
+  const kept = current.threads.filter((t) => t.accountId !== accountId || older(t));
+  const loadedFurther = kept.some((t) => t.accountId === accountId);
+  const page = add({ ...current, threads: kept }, accountId, fresh);
+  if (!loadedFurther) return page;
+  return { ...page, next: current.next };
+}
+
 function describe(e: unknown): { message: string; offline: boolean } {
   if (e instanceof IpcError) {
     return { message: e.message, offline: e.code === "network_unavailable" };
@@ -83,8 +102,9 @@ export function useThreads(accountIds: number[], mailbox: MailboxRef) {
   // Serialized so equal values on re-render do not refetch.
   const mailboxKey = JSON.stringify(mailbox);
   const accountsKey = accountIds.join();
-  // Background sync found new mail: read the list again without clearing it.
+  // Goes up when background sync finds new mail.
   const synced = useSyncVersion();
+  const seenSync = useRef(synced);
 
   const update = useCallback((change: (ready: Ready) => Ready) => {
     setState((s) => (s.status === "ready" ? change(s) : s));
@@ -126,7 +146,44 @@ export function useThreads(accountIds: number[], mailbox: MailboxRef) {
       request.current += 1;
       cancel();
     };
-  }, [accountsKey, mailboxKey, version, synced, update]);
+  }, [accountsKey, mailboxKey, version, update]);
+
+  // New mail: read the first pages again, quietly. Loaded pages and a "load
+  // more" in progress stay as they are.
+  useEffect(() => {
+    if (seenSync.current === synced) return;
+    seenSync.current = synced;
+    const id = request.current;
+    const box = JSON.parse(mailboxKey) as MailboxRef;
+    const ids = accountsKey ? accountsKey.split(",").map(Number) : [];
+    for (const accountId of ids) {
+      mailThreadsList(accountId, box, null)
+        .catch((e: unknown) => failed(accountId, e))
+        .then((page) => {
+          if (id !== request.current) return;
+          setState((s) => {
+            if (s.status === "loading") return s;
+            if (s.status === "failed") {
+              // Whatever stopped the list has passed.
+              if (page.failures.length > 0) return s;
+              return {
+                status: "ready",
+                page,
+                pending: [],
+                late: [],
+                loadingMore: false,
+                moreError: null,
+              };
+            }
+            // An account still on its way will arrive by itself.
+            const waiting =
+              s.pending.includes(accountId) || s.late.some((l) => l.accountId === accountId);
+            return waiting ? s : { ...s, page: renew(s.page, accountId, page) };
+          });
+        })
+        .catch(() => undefined);
+    }
+  }, [accountsKey, mailboxKey, synced]);
 
   const refresh = useCallback(() => {
     setState({ status: "loading" });
@@ -185,13 +242,12 @@ export function useThreads(accountIds: number[], mailbox: MailboxRef) {
     const id = request.current;
     const live = () => id === request.current;
     const box = JSON.parse(mailboxKey) as MailboxRef;
+    // The user asked for these rows, so even a slow account's go straight in.
     const take = (s: Ready, a: Arrival): Ready => {
-      if (a.page) return absorb(s, a.accountId, a.page);
-      return {
-        ...s,
-        pending: s.pending.filter((p) => p !== a.accountId),
-        moreError: describe(a.error).message,
-      };
+      const pending = s.pending.filter((p) => p !== a.accountId);
+      return a.page
+        ? { ...s, pending, page: add(s.page, a.accountId, a.page) }
+        : { ...s, pending, moreError: describe(a.error).message };
     };
     update((s) => ({
       ...s,
@@ -210,17 +266,7 @@ export function useThreads(accountIds: number[], mailbox: MailboxRef) {
       (arrivals, pending) => {
         if (!live()) return;
         update((s) => {
-          const next = arrivals.reduce<Ready>(
-            (all, a) =>
-              a.page
-                ? {
-                    ...all,
-                    pending: all.pending.filter((p) => p !== a.accountId),
-                    page: add(all.page, a.accountId, a.page),
-                  }
-                : take(all, a),
-            s,
-          );
+          const next = arrivals.reduce(take, s);
           return {
             ...next,
             loadingMore: false,

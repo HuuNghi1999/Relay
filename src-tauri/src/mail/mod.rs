@@ -17,6 +17,7 @@ pub mod sync;
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
@@ -39,6 +40,8 @@ const CACHED_THREADS: usize = 50;
 const CACHED_SUMMARIES: usize = 2000;
 /// Unread counts per tab and account stop here; the tab then says "more".
 const COUNT_LIMIT: u32 = 100;
+/// How long Gmail's search is given to catch up with a change.
+const SEARCH_LAG: Duration = Duration::from_secs(120);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Scope {
@@ -278,6 +281,9 @@ pub struct MailService {
     /// List rows with the history id they were built from. Fetching a row
     /// costs four times a list request, so unchanged ones are reused.
     summaries: Mutex<HashMap<ThreadKey, (String, ThreadSummary)>>,
+    /// Conversations just read or moved out of the Inbox. Gmail's search can
+    /// list them as unread for a while, so tab counts leave them out.
+    settled: Mutex<HashMap<ThreadKey, Instant>>,
     pacer: Pacer,
     /// What happened to each message sent this run, so none goes twice.
     sends: Mutex<HashMap<String, SendState>>,
@@ -295,6 +301,7 @@ impl MailService {
             gmail,
             cache: Mutex::default(),
             summaries: Mutex::default(),
+            settled: Mutex::default(),
             pacer: Pacer::default(),
             sends: Mutex::default(),
             drafts: Mutex::default(),
@@ -800,7 +807,13 @@ impl MailService {
         match action.labels() {
             Some((add, remove)) => {
                 self.modify(account_id, thread_id, newest.as_deref(), add, remove)
-                    .await
+                    .await?;
+                if remove.contains(&"UNREAD") || remove.contains(&"INBOX") {
+                    self.settle(account_id, thread_id, true);
+                } else if add.contains(&"UNREAD") || add.contains(&"INBOX") {
+                    self.settle(account_id, thread_id, false);
+                }
+                Ok(())
             }
             None => {
                 let trashed = action == ThreadAction::Trash;
@@ -815,9 +828,30 @@ impl MailService {
                 let key = (account_id, thread_id.to_owned());
                 self.lock_cache().retain(|(k, _)| *k != key);
                 self.lock_summaries().remove(&key);
+                self.settle(account_id, thread_id, trashed);
                 Ok(())
             }
         }
+    }
+
+    /// Notes whether a conversation should be left out of unread counts.
+    fn settle(&self, account_id: i64, thread_id: &str, leave_out: bool) {
+        let mut settled = self.settled.lock().unwrap_or_else(PoisonError::into_inner);
+        settled.retain(|_, at| at.elapsed() < SEARCH_LAG);
+        let key = (account_id, thread_id.to_owned());
+        if leave_out {
+            settled.insert(key, Instant::now());
+        } else {
+            settled.remove(&key);
+        }
+    }
+
+    fn is_settled(&self, account_id: i64, thread_id: &str) -> bool {
+        self.settled
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&(account_id, thread_id.to_owned()))
+            .is_some_and(|at| at.elapsed() < SEARCH_LAG)
     }
 
     /// Adds and removes the user's own labels on one conversation.
@@ -1019,7 +1053,8 @@ impl MailService {
                     let _permit = limit.acquire_owned().await.ok()?;
                     service
                         .pacer
-                        .spend(account.id, cost::LIST_THREADS, Priority::Later)
+                        // Cheap, and a number that lags behind looks broken.
+                        .spend(account.id, cost::LIST_THREADS, Priority::Now)
                         .await;
                     let list = service
                         .with_token(account.id, |token| {
@@ -1028,7 +1063,12 @@ impl MailService {
                         })
                         .await
                         .ok()?;
-                    Some((index, list.threads.len(), list.next_page_token.is_some()))
+                    let unread = list
+                        .threads
+                        .iter()
+                        .filter(|t| !service.is_settled(account.id, &t.id))
+                        .count();
+                    Some((index, unread, list.next_page_token.is_some()))
                 });
             }
         }

@@ -369,8 +369,10 @@ impl SyncEngine {
             .iter()
             .filter(|(_, message)| !state.seen.contains(message))
             .collect();
-        for (_, message) in &fresh {
+        for (thread, message) in &fresh {
             state.remember(message);
+            // New mail in it makes it count again.
+            service.settle(account.id, thread, false);
         }
         let new_mail = !fresh.is_empty();
         // Development builds only: counts, never mail.

@@ -342,6 +342,67 @@ describe("thread list", () => {
     expect(await screen.findByRole("button", { name: /Subject a/ })).toBeInTheDocument();
   });
 
+  it("keeps the loaded pages when new mail makes the list read again", async () => {
+    const next = [{ accountId: 1, pageToken: "p2" }];
+    let arrived = false;
+    vi.mocked(mailIpc.mailThreadsList).mockImplementation((id, _box, cursors) => {
+      if (cursors) {
+        return Promise.resolve(page({ threads: [row(1, "older", { dateMs: 1 })] }));
+      }
+      if (id !== 1) return Promise.resolve(page());
+      const threads = [row(1, "a", { dateMs: 50 })];
+      if (arrived) threads.unshift(row(1, "fresh", { dateMs: 90 }));
+      return Promise.resolve(page({ threads, next }));
+    });
+    renderApp();
+    await userEvent.click(await screen.findByRole("button", { name: "Load more" }));
+    await screen.findByRole("button", { name: /Subject older/ });
+
+    arrived = true;
+    act(() => news.changed.forEach((handler) => handler({ accountId: 1, newMail: true })));
+
+    expect(await screen.findByRole("button", { name: /Subject fresh/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Subject older/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Subject a/ })).toBeInTheDocument();
+    // The last page was already loaded, so there is still nothing more to ask.
+    expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
+  });
+
+  it("shows a slow account's next page without asking again", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const next = [
+        { accountId: 1, pageToken: "p2" },
+        { accountId: 2, pageToken: "q2" },
+      ];
+      let answer: (p: MailPage) => void = () => undefined;
+      vi.mocked(mailIpc.mailThreadsList).mockImplementation((id, _box, cursors) => {
+        if (!cursors) {
+          const account = id ?? 1;
+          return Promise.resolve(
+            page({
+              threads: [row(account, account === 1 ? "a" : "b")],
+              next: next.filter((c) => c.accountId === account),
+            }),
+          );
+        }
+        if (id === 1) return Promise.resolve(page({ threads: [row(1, "older1", { dateMs: 2 })] }));
+        return new Promise<MailPage>((resolve) => (answer = resolve));
+      });
+      renderApp();
+      await userEvent.click(await screen.findByRole("button", { name: "Load more" }));
+      await act(() => vi.advanceTimersByTimeAsync(2000));
+      expect(await screen.findByRole("button", { name: /Subject older1/ })).toBeInTheDocument();
+      await act(async () => {
+        answer(page({ threads: [row(2, "older2", { dateMs: 1 })] }));
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(await screen.findByRole("button", { name: /Subject older2/ })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("appends the next page using the cursors", async () => {
     const next = [{ accountId: 1, pageToken: "p2" }];
     vi.mocked(mailIpc.mailThreadsList).mockImplementation((id, _box, cursors) => {
@@ -835,6 +896,16 @@ describe("conversation actions", () => {
 });
 
 describe("background sync", () => {
+  it("counts the tabs again when mail was read elsewhere", async () => {
+    renderApp(TABS);
+    await screen.findByRole("tab", { name: /Primary/ });
+    const before = vi.mocked(mailIpc.mailCategoryCounts).mock.calls.length;
+    act(() => news.changed.forEach((handler) => handler({ accountId: 1, newMail: false })));
+    await waitFor(() =>
+      expect(vi.mocked(mailIpc.mailCategoryCounts).mock.calls.length).toBeGreaterThan(before),
+    );
+  });
+
   it("says what background sync is doing in the title bar", async () => {
     renderApp();
     await screen.findByRole("button", { name: /Subject a/ });

@@ -27,6 +27,7 @@ import { CategoryTabs, panelId, tabId } from "./CategoryTabs";
 import { SelectionBar } from "./SelectionBar";
 import { ThreadReader } from "./ThreadReader";
 import { ThreadsPanel } from "./ThreadsPanel";
+import { useSyncActivity } from "./SyncProvider";
 import { useCategoryCounts } from "./useCategoryCounts";
 import { useListKeys } from "./useListKeys";
 
@@ -110,7 +111,14 @@ export function MailboxPane({
   const [busy, setBusy] = useState(false);
   const working = useRef(false);
   const [changes, setChanges] = useState(0);
-  const counts = useCategoryCounts(accountId, hiddenCategories, tabbed, `${generation}:${changes}`);
+  // Also counted again when sync sees a change, such as mail read elsewhere.
+  const synced = useSyncActivity();
+  const counts = useCategoryCounts(
+    accountId,
+    hiddenCategories,
+    tabbed,
+    `${generation}:${changes}:${synced}`,
+  );
 
   function changed() {
     setChanges((n) => n + 1);
