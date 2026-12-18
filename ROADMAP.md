@@ -140,6 +140,8 @@ Acceptance:
 
 ## M8 — Release readiness
 
+Progress: started for personal use. Checklist, upgrade and uninstall steps in `docs/RELEASE.md`; the uninstaller removes the startup entry. Hand testing of the installed app is open.
+
 Goals:
 - Installer, update strategy, app identity, signing/distribution investigation.
 - Google OAuth verification requirements.

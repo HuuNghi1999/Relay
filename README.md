@@ -2,14 +2,14 @@
 
 A lightweight, privacy-focused Gmail desktop client for Windows (Tauri 2 + Rust + React + TypeScript).
 
-Status: **M0 — technical validation** (see [ROADMAP.md](ROADMAP.md)). The current UI is a spike
-harness, not the product UI.
+Status: M1 to M6 are built (see [ROADMAP.md](ROADMAP.md)); release readiness is in progress, see
+[docs/RELEASE.md](docs/RELEASE.md). For personal use: not signed, and Google sign-in expires weekly.
 
 ## Documentation
 
 [PRODUCT.md](PRODUCT.md) · [UI_UX_SPEC.md](UI_UX_SPEC.md) · [ARCHITECTURE.md](ARCHITECTURE.md) ·
 [SECURITY.md](SECURITY.md) · [ROADMAP.md](ROADMAP.md) · [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) ·
-[AGENTS.md](AGENTS.md) · [docs/M0_FINDINGS.md](docs/M0_FINDINGS.md)
+[AGENTS.md](AGENTS.md) · [docs/M0_FINDINGS.md](docs/M0_FINDINGS.md) · [docs/RELEASE.md](docs/RELEASE.md)
 
 ## Prerequisites (Windows 10/11)
 

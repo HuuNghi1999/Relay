@@ -1,0 +1,57 @@
+:root {
+  color-scheme: light dark;
+  --text: #191b23;
+  --muted: #5c6070;
+  --page: #fff;
+  --link: #1f5fd6;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text: #e6e7ee;
+    --muted: #a3a6b5;
+    --page: #14151b;
+    --link: #8ab0ff;
+  }
+}
+
+body {
+  margin: 0;
+  padding: 48px 20px;
+  background: var(--page);
+  color: var(--text);
+  font:
+    16px/1.6 "Segoe UI",
+    system-ui,
+    sans-serif;
+  overflow-wrap: break-word;
+}
+
+main,
+footer {
+  max-width: 680px;
+  margin: 0 auto;
+}
+
+h1 {
+  margin: 0;
+  font-size: 2rem;
+}
+
+h2 {
+  margin-top: 2rem;
+  font-size: 1.2rem;
+}
+
+a {
+  color: var(--link);
+}
+
+.lead,
+footer {
+  color: var(--muted);
+}
+
+footer {
+  margin-top: 3rem;
+}
