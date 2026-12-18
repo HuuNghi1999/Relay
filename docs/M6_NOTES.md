@@ -10,6 +10,9 @@ Built (automated checks pass; nothing below was tried on a real mailbox or a rea
 - **Toasts** (`src-tauri/src/notify.rs`, Windows toast through `tauri-winrt-notification`, already a dependency of the notification plugin). One message: sender, subject and account. Several: "N new messages" with the first two, grouped in one toast per account per pass. Settings: sender and subject (default), only the number and account (private), or off. A toast is shown even while the window is open and in front. A click shows the window and goes to that account's Inbox, opening the conversation if the toast was about one.
 - **Lists.** When new mail arrived the lists read themselves again without clearing (`useThreads` follows `SyncProvider`). Any change found (including read or starred elsewhere) also makes the sidebar counts read again; the rows of an open list are only read again for new mail, so a read mark made elsewhere shows after the next refresh.
 - **Check now.** Focus on the window and the browser `online` event call `sync_now`. Waiting is done in 5-second slices against the wall clock, so a computer waking from sleep checks at once.
+- **One copy.** Starting Relay again hands over to the running one, which shows its window (`tauri-plugin-single-instance`), so there is never a second sync loop or a doubled toast.
+- **Tray count.** The unread Inbox conversations of All Inboxes are painted onto the tray icon ("99+" past two digits) with the exact number in the tooltip. An account's count is read again after it changes; a failing account keeps its last number.
+- **Open with Windows.** A switch in Settings → Notifications writes `Relay` under the current user's Run key with `--hidden`, which leaves the window in the tray. The registry is the only record. Disabled in development runs (they need the Vite server). The uninstaller does not remove the value yet.
 - **Tray.** Close-to-tray is now a setting (default on). Quit in the tray menu exits the process, which ends all background work.
 - Cached copies (M5b) of changed conversations are dropped when history says they changed.
 
@@ -23,5 +26,7 @@ Not done / unverified
 - A toast click was not tried. `on_activated` only works while Relay is running (it is, in the tray). A development run registers its own "Relay" identity (`com.relay.desktop.dev`) under `HKCU\Software\Classes\AppUserModelId`; packaged builds use `com.relay.desktop`, which needs the installer's shortcut to be registered: test on a packaged build before relying on it.
 - Gmail's real `history.list` answers were not seen; the shapes follow the API reference. Repeated or out-of-order records are handled by id.
 - Real sleep and wake, and a flaky network, were only simulated by the wall-clock wait.
-- The tray has no unread badge; no sound or Do Not Disturb handling beyond what Windows does.
-- A switch to open Relay at Windows start-up is not built.
+- No sound or Do Not Disturb handling beyond what Windows does.
+- Opening with Windows was not tried: it needs an installed or release build.
+- The tray count was not checked on a real tray.
+- A development run and an installed build share one identifier, so only one of the two can run at a time.

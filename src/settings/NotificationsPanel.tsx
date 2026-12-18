@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { strings } from "../i18n/strings";
 import type { NotifyMode } from "../ipc/settings";
+import { startupGet, startupSet } from "../ipc/startup";
+import type { StartupStatus } from "../ipc/startup";
 import { Banner } from "../ui/Banner";
 import { useInboxSettings } from "./InboxSettingsProvider";
 
@@ -18,6 +20,20 @@ export function NotificationsPanel() {
     setCloseToTray,
   } = useInboxSettings();
   const [failed, setFailed] = useState(false);
+  // Windows holds this choice, so it is read from there and not from settings.
+  const [startup, setStartup] = useState<StartupStatus | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    startupGet()
+      .then((status) => {
+        if (!cancelled) setStartup(status);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function save(change: Promise<void>) {
     try {
@@ -80,6 +96,23 @@ export function NotificationsPanel() {
         <span className="rl-label-lg">{strings.notifications.closeToTray}</span>
         <span className="rl-body-sm rl-muted">{strings.notifications.closeToTrayHelp}</span>
       </label>
+
+      {startup ? (
+        <label className="rl-theme-option" style={{ maxWidth: 520 }}>
+          <input
+            type="checkbox"
+            checked={startup.enabled}
+            disabled={!startup.available}
+            onChange={(e) => void save(startupSet(e.target.checked).then(setStartup))}
+          />
+          <span className="rl-label-lg">{strings.notifications.startup}</span>
+          <span className="rl-body-sm rl-muted">
+            {startup.available
+              ? strings.notifications.startupHelp
+              : strings.notifications.startupUnavailable}
+          </span>
+        </label>
+      ) : null}
     </div>
   );
 }

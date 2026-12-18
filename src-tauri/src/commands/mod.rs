@@ -6,4 +6,5 @@ pub mod accounts;
 pub mod cache;
 pub mod mail;
 pub mod settings;
+pub mod startup;
 pub mod sync;

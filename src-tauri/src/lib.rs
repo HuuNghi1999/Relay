@@ -1,4 +1,5 @@
 mod accounts;
+mod badge;
 mod commands;
 mod db;
 mod error;
@@ -12,6 +13,7 @@ mod settings;
 // M0 spikes are development-only: neither the module nor its commands exist in release builds.
 #[cfg(debug_assertions)]
 mod spikes;
+mod startup;
 
 use std::sync::Arc;
 
@@ -26,6 +28,14 @@ use secrets::CredentialManager;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default()
+        // Registered first: a second copy must leave before it syncs or notifies.
+        // It hands over to the running one, which shows its window, unless it
+        // was Windows starting Relay, which stays quiet.
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if !args.iter().any(|arg| arg == startup::HIDDEN_FLAG) {
+                lifecycle::show_main_window(app);
+            }
+        }))
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         // Only Rust opens the dialog; no capability gives the page access to it.
@@ -105,7 +115,12 @@ pub fn run() {
             app.state::<lifecycle::LifecycleState>()
                 .set_close_to_tray(initial.close_to_tray);
             commands::settings::apply_native_theme(app.handle(), initial.theme);
-            lifecycle::setup_tray(app.handle())
+            lifecycle::setup_tray(app.handle())?;
+            // The window starts hidden; started with Windows, it stays in the tray.
+            if !std::env::args().any(|arg| arg == startup::HIDDEN_FLAG) {
+                lifecycle::show_main_window(app.handle());
+            }
+            Ok(())
         })
         .on_window_event(lifecycle::on_window_event);
 
@@ -152,6 +167,8 @@ pub fn run() {
         commands::cache::cache_clear,
         commands::cache::cache_set_limit,
         commands::sync::sync_now,
+        commands::startup::startup_get,
+        commands::startup::startup_set,
         spikes::commands::spike_credential_manager,
         spikes::commands::spike_sqlite,
         spikes::commands::spike_toast,
@@ -200,6 +217,8 @@ pub fn run() {
         commands::cache::cache_clear,
         commands::cache::cache_set_limit,
         commands::sync::sync_now,
+        commands::startup::startup_get,
+        commands::startup::startup_set,
     ]);
 
     builder

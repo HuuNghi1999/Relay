@@ -273,6 +273,9 @@ export const strings = {
       help: "Says how many new messages and for which account, nothing else.",
     },
     off: { label: "Off", help: "No notifications. Lists still update while the app runs." },
+    startup: "Open Relay when Windows starts",
+    startupHelp: "Starts in the tray, without opening the window.",
+    startupUnavailable: "Only the installed app can do this, not a development run.",
     closeToTray: "Keep running in the tray when the window is closed",
     closeToTrayHelp:
       "Needed for notifications while the window is closed. Quit from the tray icon stops everything.",

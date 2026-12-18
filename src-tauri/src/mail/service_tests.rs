@@ -1088,6 +1088,7 @@ struct Recorder {
     notices: Mutex<Vec<super::sync::Notice>>,
     changes: Mutex<Vec<(i64, bool)>>,
     passes: Mutex<Vec<(usize, usize)>>,
+    counts: Mutex<Vec<u32>>,
 }
 
 impl super::sync::Sink for Recorder {
@@ -1099,6 +1100,9 @@ impl super::sync::Sink for Recorder {
     }
     fn checked(&self, accounts: usize, failing: usize) {
         self.passes.lock().unwrap().push((accounts, failing));
+    }
+    fn unread(&self, count: u32) {
+        self.counts.lock().unwrap().push(count);
     }
 }
 
@@ -1128,6 +1132,8 @@ async fn the_first_answer_is_a_baseline_and_announces_nothing() {
     assert_eq!(gmail_calls(&f, "history"), 0);
     assert!(sink.notices.lock().unwrap().is_empty());
     assert!(sink.changes.lock().unwrap().is_empty());
+    // The tray count covers both accounts and is asked for once.
+    assert_eq!(*sink.counts.lock().unwrap(), [6]);
 }
 
 #[tokio::test]
@@ -1213,6 +1219,8 @@ async fn one_account_failing_does_not_stop_the_others_and_is_left_alone_for_a_wh
     let before = asked_b(&f);
     engine.round(true).await;
     assert_eq!(asked_b(&f), before, "B is not asked again straight away");
+    // The tray counts the account that answers; the failing one is not asked.
+    assert_eq!(*sink.counts.lock().unwrap(), [3]);
     // Every pass says how many accounts were asked and how many are failing.
     assert_eq!(*sink.passes.lock().unwrap(), [(2, 1), (2, 1), (2, 1)]);
 }

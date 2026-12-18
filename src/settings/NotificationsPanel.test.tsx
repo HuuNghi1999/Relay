@@ -9,7 +9,13 @@ vi.mock("../ipc/settings", () => ({
   settingsSetCloseToTray: vi.fn(),
 }));
 
+vi.mock("../ipc/startup", () => ({
+  startupGet: vi.fn(),
+  startupSet: vi.fn(),
+}));
+
 import { IpcError } from "../ipc/client";
+import { startupGet, startupSet } from "../ipc/startup";
 import {
   settingsSetCloseToTray,
   settingsSetNotifications,
@@ -44,6 +50,8 @@ beforeEach(() => {
   vi.mocked(settingsSetSyncInterval).mockReset();
   vi.mocked(settingsSetNotifications).mockReset();
   vi.mocked(settingsSetCloseToTray).mockReset();
+  vi.mocked(startupSet).mockReset();
+  vi.mocked(startupGet).mockResolvedValue({ available: true, enabled: false });
 });
 
 describe("notification settings", () => {
@@ -84,6 +92,23 @@ describe("notification settings", () => {
     renderPanel();
     await userEvent.click(screen.getByRole("checkbox", { name: /Keep running in the tray/ }));
     expect(settingsSetCloseToTray).toHaveBeenCalledWith(false);
+  });
+
+  it("turns opening with Windows on, showing what Windows reports", async () => {
+    vi.mocked(startupSet).mockResolvedValue({ available: true, enabled: true });
+    renderPanel();
+    const box = await screen.findByRole("checkbox", { name: /when Windows starts/ });
+    expect(box).not.toBeChecked();
+    await userEvent.click(box);
+    expect(startupSet).toHaveBeenCalledWith(true);
+    expect(box).toBeChecked();
+  });
+
+  it("cannot be turned on in a development run", async () => {
+    vi.mocked(startupGet).mockResolvedValue({ available: false, enabled: false });
+    renderPanel();
+    expect(await screen.findByRole("checkbox", { name: /when Windows starts/ })).toBeDisabled();
+    expect(screen.getByText(/Only the installed app/)).toBeInTheDocument();
   });
 
   it("says so and keeps the saved choice when saving fails", async () => {

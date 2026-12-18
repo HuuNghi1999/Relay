@@ -83,6 +83,10 @@ impl Sink for TauriSink {
         );
     }
 
+    fn unread(&self, count: u32) {
+        crate::lifecycle::set_unread(&self.app, count);
+    }
+
     fn announce(&self, notice: Notice) {
         let app = self.app.clone();
         tauri::async_runtime::spawn(async move {

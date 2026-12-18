@@ -65,6 +65,8 @@ pub trait Sink: Send + Sync {
     /// A pass over the accounts ended: how many were asked, and how many are
     /// failing or waiting before the next try.
     fn checked(&self, accounts: usize, failing: usize);
+    /// Unread Inbox conversations across All Inboxes, when it may have changed.
+    fn unread(&self, count: u32);
 }
 
 /// What one pass over the history found.
@@ -119,6 +121,9 @@ struct AccountState {
     seen: VecDeque<String>,
     failures: u32,
     retry_at: Option<SystemTime>,
+    /// Unread Inbox conversations, and whether that needs reading again.
+    unread: Option<u32>,
+    stale: bool,
 }
 
 impl AccountState {
@@ -141,6 +146,8 @@ pub struct SyncEngine {
     sink: Arc<dyn Sink>,
     states: Mutex<HashMap<i64, AccountState>>,
     nudge: Notify,
+    /// The unread count last shown.
+    shown: Mutex<Option<u32>>,
 }
 
 impl SyncEngine {
@@ -150,6 +157,7 @@ impl SyncEngine {
             sink,
             states: Mutex::default(),
             nudge: Notify::new(),
+            shown: Mutex::default(),
         })
     }
 
@@ -202,6 +210,11 @@ impl SyncEngine {
         self.lock()
             .retain(|id, _| active.iter().any(|a| a.id == *id));
         let total = active.len();
+        let in_all: Vec<i64> = active
+            .iter()
+            .filter(|a| a.include_in_all_inboxes)
+            .map(|a| a.id)
+            .collect();
         let mut tasks = JoinSet::new();
         for account in active {
             let engine = Arc::clone(self);
@@ -210,11 +223,52 @@ impl SyncEngine {
         let mut failing = 0;
         while let Some(done) = tasks.join_next().await {
             // A task that panicked counts as failing too.
-            if !done.unwrap_or(false) {
-                failing += 1;
-            }
+            failing += usize::from(!done.unwrap_or(false));
         }
         self.sink.checked(total, failing);
+        self.show_unread(&in_all);
+    }
+
+    /// Adds up what each account last reported, as All Inboxes does. An account
+    /// that is failing keeps its last number.
+    fn show_unread(&self, in_all: &[i64]) {
+        let counts: Vec<u32> = {
+            let states = self.lock();
+            in_all
+                .iter()
+                .filter_map(|id| states.get(id).and_then(|s| s.unread))
+                .collect()
+        };
+        // Accounts that never answered say nothing about what is unread.
+        if counts.is_empty() && !in_all.is_empty() {
+            return;
+        }
+        let total = counts.into_iter().sum();
+        let mut shown = self.shown.lock().unwrap_or_else(PoisonError::into_inner);
+        if *shown != Some(total) {
+            *shown = Some(total);
+            self.sink.unread(total);
+        }
+    }
+
+    /// Reads the account's unread count again after a change.
+    async fn count_unread(&self, account_id: i64, state: &mut AccountState) {
+        let service = &self.service;
+        service
+            .pacer
+            .spend(account_id, cost::LABELS, Priority::Later)
+            .await;
+        let inbox = service
+            .with_token(account_id, |token| {
+                let gmail = service.gmail.clone();
+                async move { gmail.label(&token, "INBOX").await }
+            })
+            .await;
+        // A failure leaves it stale, so the next pass asks again.
+        if let Ok(label) = inbox {
+            state.unread = Some(label.threads_unread);
+            state.stale = false;
+        }
     }
 
     /// Whether the account is in good order after this pass.
@@ -230,6 +284,10 @@ impl SyncEngine {
                 state.retry_at = None;
                 if outcome.changed {
                     self.sink.changed(account.id, outcome.new_mail);
+                }
+                state.stale |= outcome.changed;
+                if state.stale || state.unread.is_none() {
+                    self.count_unread(account.id, &mut state).await;
                 }
                 true
             }
