@@ -1,0 +1,63 @@
+# Builds the Windows installer for a version tag and attaches it to a draft
+# release, which a person checks and publishes. Only GitHub's own actions are
+# used, so no third party sees the secrets.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Check that the tag matches the app version
+        shell: pwsh
+        run: |
+          $version = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          if ("v$version" -ne $env:GITHUB_REF_NAME) {
+            throw "Tag $env:GITHUB_REF_NAME does not match version $version in tauri.conf.json."
+          }
+
+      - name: Update Rust
+        run: rustup update stable
+
+      - run: npm ci
+
+      - name: Test
+        run: |
+          npm run check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run test:rust
+
+      - name: Build the installer
+        shell: pwsh
+        env:
+          RELAY_GOOGLE_CLIENT_ID: ${{ secrets.RELAY_GOOGLE_CLIENT_ID }}
+          RELAY_GOOGLE_CLIENT_SECRET: ${{ secrets.RELAY_GOOGLE_CLIENT_SECRET }}
+        run: |
+          # Without them the build succeeds but nobody can sign in.
+          if (-not $env:RELAY_GOOGLE_CLIENT_ID -or -not $env:RELAY_GOOGLE_CLIENT_SECRET) {
+            throw "Add RELAY_GOOGLE_CLIENT_ID and RELAY_GOOGLE_CLIENT_SECRET to the repository's Actions secrets."
+          }
+          npm run tauri build
+
+      - name: Create a draft release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $installer = @(Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe)
+          if ($installer.Count -ne 1) { throw "Expected one installer, found $($installer.Count)." }
+          gh release create $env:GITHUB_REF_NAME $installer[0].FullName --draft --verify-tag `
+            --title "Relay Desktop $env:GITHUB_REF_NAME" --generate-notes

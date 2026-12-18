@@ -9,6 +9,21 @@ Scope (OPEN_QUESTIONS.md): Relay is for personal use. The Google app stays in Te
 - `npm run tauri build`; the installer is in `src-tauri/target/release/bundle/nsis/`.
 - Raise `version` in `tauri.conf.json`, `package.json` and `Cargo.toml` for every release that is handed to someone.
 
+## Publish
+
+The README links to the latest GitHub release. `.github/workflows/release.yml` builds the installer for it; installers are never committed.
+
+Once: in the repository, **Settings → Secrets and variables → Actions**, add `RELAY_GOOGLE_CLIENT_ID` and `RELAY_GOOGLE_CLIENT_SECRET` (the values from `src-tauri/.env.local`).
+
+For each version:
+
+1. Raise `version` in `tauri.conf.json`, `package.json` and `Cargo.toml`, commit and push.
+2. Tag that commit and push the tag: `git tag v<version>`, then `git push origin v<version>`.
+3. The workflow tests, builds and creates a **draft** release with the installer attached.
+4. Try that installer (below), then publish the draft (not as a pre-release, or "latest" skips it).
+
+The download only works for people who can see the repository.
+
 ## Test by hand on the installed app
 
 Fresh install (Quit a running development copy first; the two share one identity):

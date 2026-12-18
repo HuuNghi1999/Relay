@@ -1,0 +1,2 @@
+# Prettier and the tests expect LF, also on Windows checkouts such as CI.
+* text=auto eol=lf
