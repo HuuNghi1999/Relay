@@ -985,6 +985,8 @@ async fn a_search_asks_every_account_or_only_the_chosen_one() {
         asked.iter().all(|l| !l.contains("includeSpamTrash")),
         "spam and trash stay out"
     );
+    // A page of results is as long as Gmail's own.
+    assert!(asked.iter().all(|l| l.contains("maxResults=50")));
 
     let before = thread_lists(&f.server).len();
     let one = f

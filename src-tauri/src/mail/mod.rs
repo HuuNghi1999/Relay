@@ -35,6 +35,9 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use pacer::{Pacer, Priority, cost};
 
 const PAGE_SIZE: u32 = 25;
+/// A search page holds what Gmail's own page does. Lists stay smaller: every
+/// new row costs a request against the per-minute allowance.
+const SEARCH_PAGE_SIZE: u32 = 50;
 const CONCURRENT_REQUESTS: usize = 5;
 const CACHED_THREADS: usize = 50;
 const CACHED_SUMMARIES: usize = 2000;
@@ -118,6 +121,7 @@ impl Mailbox {
             Mailbox::Label(id) => label(&mut q, id),
             Mailbox::Search(text) => {
                 q.search = Some(text.clone());
+                q.max_results = SEARCH_PAGE_SIZE;
                 // Like Gmail's own box: Spam and Trash only when asked for.
                 let lower = text.to_ascii_lowercase();
                 q.include_spam_trash = ["in:spam", "in:trash", "in:anywhere"]
