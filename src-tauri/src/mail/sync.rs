@@ -78,16 +78,11 @@ pub struct Delta {
     pub touched: BTreeSet<String>,
 }
 
-/// Mail worth a notification: unread, in the Inbox, and of the kind Gmail
-/// itself would notify for. Promotions, Social, Updates and Forums are not.
+/// Mail worth a notification: unread and in the Inbox, whichever category tab
+/// it lands in, so what is announced matches the unread number.
 pub fn announceable(labels: &[String]) -> bool {
     let has = |wanted: &str| labels.iter().any(|l| l == wanted);
-    has("INBOX")
-        && has("UNREAD")
-        && !["SPAM", "TRASH", "DRAFT", "SENT"].iter().any(|l| has(l))
-        && !labels
-            .iter()
-            .any(|l| l.starts_with("CATEGORY_") && l != "CATEGORY_PERSONAL")
+    has("INBOX") && has("UNREAD") && !["SPAM", "TRASH", "DRAFT", "SENT"].iter().any(|l| has(l))
 }
 
 pub fn digest(pages: &[HistoryPage]) -> Delta {
@@ -500,14 +495,15 @@ mod tests {
     }
 
     #[test]
-    fn only_unread_inbox_mail_of_the_main_kind_is_announced() {
+    fn unread_inbox_mail_of_every_category_is_announced() {
         assert!(announceable(&labels(&["INBOX", "UNREAD"])));
-        assert!(announceable(&labels(&[
-            "INBOX",
-            "UNREAD",
-            "CATEGORY_PERSONAL",
-            "IMPORTANT"
-        ])));
+        for category in ["PERSONAL", "PROMOTIONS", "SOCIAL", "UPDATES", "FORUMS"] {
+            let label = format!("CATEGORY_{category}");
+            assert!(
+                announceable(&labels(&["INBOX", "UNREAD", &label])),
+                "{category}"
+            );
+        }
         for other in [
             &["INBOX"][..],
             &["UNREAD"],
@@ -515,10 +511,6 @@ mod tests {
             &["INBOX", "UNREAD", "TRASH"],
             &["INBOX", "UNREAD", "DRAFT"],
             &["INBOX", "UNREAD", "SENT"],
-            &["INBOX", "UNREAD", "CATEGORY_PROMOTIONS"],
-            &["INBOX", "UNREAD", "CATEGORY_SOCIAL"],
-            &["INBOX", "UNREAD", "CATEGORY_UPDATES"],
-            &["INBOX", "UNREAD", "CATEGORY_FORUMS"],
         ] {
             assert!(!announceable(&labels(other)), "{other:?}");
         }
@@ -531,7 +523,7 @@ mod tests {
                 HistoryRecord {
                     messages_added: vec![
                         added("t1", "m1", &["INBOX", "UNREAD"]),
-                        added("t2", "m2", &["INBOX", "UNREAD", "CATEGORY_PROMOTIONS"]),
+                        added("t2", "m2", &["INBOX", "UNREAD", "SENT"]),
                     ],
                     ..HistoryRecord::default()
                 },
