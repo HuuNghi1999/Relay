@@ -188,6 +188,7 @@ export const strings = {
     showTab: (name: string) => `Show ${name} tab`,
   },
   compose: {
+    suggestions: "Suggested recipients",
     newMessage: "New message",
     reply: "Reply",
     replyAll: "Reply all",

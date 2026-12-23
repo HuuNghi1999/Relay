@@ -44,7 +44,7 @@ fn invalid(reason: &'static str) -> AppError {
     AppError::InvalidInput(reason)
 }
 
-fn valid_email(email: &str) -> bool {
+pub(super) fn valid_email(email: &str) -> bool {
     let Some((local, domain)) = email.split_once('@') else {
         return false;
     };

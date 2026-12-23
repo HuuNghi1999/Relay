@@ -11,6 +11,8 @@ import { Button } from "../ui/Button";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { canFold, changed, toggleHistory } from "./draft";
 import type { Draft } from "./draft";
+import { RecipientField } from "./RecipientField";
+import { useContacts } from "./useContacts";
 import type { SaveStatus } from "./useDraftSaving";
 
 interface ComposeWindowProps {
@@ -45,6 +47,7 @@ export function ComposeWindow({
   const [fileError, setFileError] = useState<string | null>(null);
   const to = useRef<HTMLInputElement>(null);
   const body = useRef<HTMLTextAreaElement>(null);
+  const contacts = useContacts(draft.accountId);
   const sender = senders.find((a) => a.id === draft.accountId);
   const addressed = [draft.to, draft.cc, draft.bcc].some((f) => f.includes("@"));
   const ready = addressed && sender !== undefined && !sendBlocked;
@@ -87,15 +90,14 @@ export function ComposeWindow({
     }
   }
 
-  const field = (name: "to" | "cc" | "bcc" | "subject", label: string) => (
-    <label className="rl-compose__field">
-      <span className="rl-body-sm rl-muted">{label}</span>
-      <input
-        ref={name === "to" ? to : undefined}
-        value={draft[name]}
-        onChange={(e) => set({ [name]: e.target.value })}
-      />
-    </label>
+  const field = (name: "to" | "cc" | "bcc", label: string) => (
+    <RecipientField
+      label={label}
+      value={draft[name]}
+      contacts={contacts}
+      inputRef={name === "to" ? to : undefined}
+      onChange={(value) => set({ [name]: value })}
+    />
   );
 
   const title = {
@@ -156,7 +158,10 @@ export function ComposeWindow({
           {strings.compose.addCopies}
         </button>
       )}
-      {field("subject", strings.compose.subject)}
+      <label className="rl-compose__field">
+        <span className="rl-body-sm rl-muted">{strings.compose.subject}</span>
+        <input value={draft.subject} onChange={(e) => set({ subject: e.target.value })} />
+      </label>
 
       {/* One box, so the folded history reads as part of the message. */}
       <div className="rl-compose__editor">

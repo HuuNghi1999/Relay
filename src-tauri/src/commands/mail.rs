@@ -11,10 +11,13 @@ use ts_rs::TS;
 use crate::db::Db;
 use crate::error::{AppError, ErrorCode};
 use crate::mail::actions::ThreadAction;
+use crate::mail::sync::SyncEngine;
 use crate::mail::{self, MailService, parse};
 use crate::settings::{self, InboxCategory};
 
 type Service<'a> = State<'a, Arc<MailService>>;
+/// Nudged after a change, so the unread number on the tray follows at once.
+type Engine<'a> = State<'a, Arc<SyncEngine>>;
 
 const MAX_ID_LENGTH: usize = 256;
 
@@ -346,18 +349,22 @@ pub async fn mail_thread_get(
 #[tauri::command]
 pub async fn mail_thread_act(
     service: Service<'_>,
+    engine: Engine<'_>,
     account_id: i64,
     thread_id: String,
     action: ThreadAction,
 ) -> Result<(), AppError> {
     valid_id(&thread_id)?;
-    service.act(account_id, &thread_id, action).await
+    service.act(account_id, &thread_id, action).await?;
+    engine.sync_now();
+    Ok(())
 }
 
 /// Adds and removes user labels on one conversation of one account.
 #[tauri::command]
 pub async fn mail_thread_labels(
     service: Service<'_>,
+    engine: Engine<'_>,
     account_id: i64,
     thread_id: String,
     add: Vec<String>,
@@ -367,19 +374,53 @@ pub async fn mail_thread_labels(
     add.iter().chain(&remove).try_for_each(|id| valid_id(id))?;
     service
         .change_labels(account_id, &thread_id, &add, &remove)
-        .await
+        .await?;
+    engine.sync_now();
+    Ok(())
 }
 
 /// Moves one conversation to an Inbox tab.
 #[tauri::command]
 pub async fn mail_thread_set_category(
     service: Service<'_>,
+    engine: Engine<'_>,
     account_id: i64,
     thread_id: String,
     category: InboxCategory,
 ) -> Result<(), AppError> {
     valid_id(&thread_id)?;
-    service.set_category(account_id, &thread_id, category).await
+    service
+        .set_category(account_id, &thread_id, category)
+        .await?;
+    engine.sync_now();
+    Ok(())
+}
+
+/// Someone to suggest in a recipient field.
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct MailContact {
+    /// Empty when the mail never named them.
+    pub name: String,
+    pub email: String,
+}
+
+/// People from the account's own recent mail.
+#[tauri::command]
+pub async fn mail_contacts(
+    service: Service<'_>,
+    account_id: i64,
+) -> Result<Vec<MailContact>, AppError> {
+    Ok(service
+        .contacts(account_id)
+        .await?
+        .into_iter()
+        .map(|c| MailContact {
+            name: c.name,
+            email: c.email,
+        })
+        .collect())
 }
 
 #[tauri::command]

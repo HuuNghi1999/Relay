@@ -51,7 +51,7 @@ is not stored in the Gmail draft. If several messages are waiting on disk, they 
 ## Limitations
 
 - **No attachments yet (M4c).** Forwarding does not carry the original's attachments.
-- No formatting, signatures or contact suggestions. Reply and forward act on the newest message only.
+- No formatting or signatures. Reply and forward act on the newest message only.
 - The list does not refresh itself after a send; use Refresh.
 
 ## To check with a real account
@@ -99,3 +99,13 @@ is not stored in the Gmail draft. If several messages are waiting on disk, they 
 - Spam attachments cannot be opened, as with saving.
 - Still the user's choice, not ours: what the viewer does with the file once it is open.
 - csv is not openable (a spreadsheet would read its cells as formulas). If Windows cannot write the "downloaded" mark (for example the cache is not on NTFS), the file is not opened, because Protected View would not apply.
+
+## Recipient suggestions (2026-12-23)
+
+- To, Cc and Bcc offer people from the sending account's own mail: the 50 latest Sent and 30 latest
+  Inbox conversations, plus those opened in this run. People you wrote to come first. Matching is on
+  the start of a name word or the address, ignoring accents; arrows, Enter, Tab and Escape work.
+- No new permission and no Google Contacts. Nothing is written to disk. The mail is read when a
+  compose window first opens and reused for 10 minutes; it waits behind other requests, so the first
+  suggestions can take a few seconds.
+- Spam, Trash, your own address and no-reply addresses are left out.

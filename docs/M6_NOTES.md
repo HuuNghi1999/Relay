@@ -30,3 +30,5 @@ Not done / unverified
 - Opening with Windows was not tried: it needs an installed or release build.
 - The tray count was not checked on a real tray.
 - A development run and an installed build share one identifier, so only one of the two can run at a time.
+
+- After something is changed in Relay (read, archived, moved, labelled), Gmail is checked at once, so the unread number on the tray does not wait for the timer. Changes made elsewhere still do.
