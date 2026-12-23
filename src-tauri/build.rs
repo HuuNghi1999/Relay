@@ -28,6 +28,8 @@ fn load_local_env() {
 }
 
 fn main() {
+    // The icons are built into the program, and Cargo would not notice a change.
+    println!("cargo:rerun-if-changed=icons");
     load_local_env();
     tauri_build::build()
 }
