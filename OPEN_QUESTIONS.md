@@ -19,7 +19,7 @@ This file separates known requirements from unresolved implementation choices. T
 ## 3. Synchronization
 
 - **DECIDED (2026-12-12, M6):** poll every 60 seconds by default; configurable (10 s, 30 s, 1, 2, 5 min).
-- **DECIDED (2026-12-12, M6):** background sync follows the Inbox only and announces unread Inbox mail of the main kind (no Promotions, Social, Updates, Forums, Spam).
+- **DECIDED (2026-12-12, M6):** background sync follows the Inbox only and announces all unread Inbox mail (changed 2026-12-23: category tabs are included, so toasts match the unread number).
 - Define which folders/labels are synchronized by default (beyond the Inbox).
 - Define initial sync depth and cache retention.
 - Decide whether message bodies are cached automatically or fetched on demand.
@@ -67,7 +67,7 @@ This file separates known requirements from unresolved implementation choices. T
 
 - Confirm final Figma file access and exact design tokens.
 - Confirm minimum supported window dimensions.
-- Confirm final app icon and branding assets.
+- **DECIDED (2026-12-23):** the app icon is two arrows circling an envelope, blue `#2563EB` and amber `#F59E0B` on white. Its source is `src/assets/relay-icon.svg`.
 - Confirm localization scope (English only initially or Vietnamese/English).
 - Confirm whether the notification center shown in the board is an in-app notification history or only a transient list.
 
@@ -82,7 +82,7 @@ This file separates known requirements from unresolved implementation choices. T
 
 - **DECIDED (M0):** ship Google's "Desktop app" OAuth client secret together with PKCE (S256) and `state` validation. Google documents this secret as non-confidential, so it does not violate the "no confidential secret in the binary" rule. Conditions: read it from a build-time environment variable (never commit it), never log it, request minimum scopes, validate `state`/PKCE in Rust, and document it as public-by-design. Revisit only if a no-secret client type proves viable for Tauri.
 - Does `tauri-plugin-notification` support toast action buttons and click-to-open on Windows 10/11 packaged builds, or is a native WinRT integration needed? (M0 packaged test pending.)
-- Final app icon and tray icon assets (currently the scaffold default).
+- **DECIDED:** the tray uses the same icon (section 9).
 
 ## 12. Decided for M2
 
@@ -116,7 +116,7 @@ This file separates known requirements from unresolved implementation choices. T
 - **DECIDED (built):** Inbox has two layouts, "all in one list" and "by category" (Primary, Promotions, Social, Updates, Forums). The choice is available both in Settings and on the Inbox itself.
 - **DECIDED (built):** "by category" is the default.
 - **DECIDED (built):** individual category tabs can be hidden; mail from a hidden category is shown under Primary so nothing disappears.
-- **DECIDED:** future notifications (M6) cover Primary mail only by default, changeable in Settings.
+- **DECIDED (2026-12-23, replaces "Primary only by default"):** notifications cover mail in every Inbox category. There is no per-category setting.
 - **DECIDED (built):** Spam stays its own mailbox and never appears in Inbox. Spam messages get a warning banner, no "Load images", links that cannot be opened (address shown only), and no unread count next to Spam.
 - Spam attachments stay blocked (decided for M4, §13).
 - To check with real accounts: that the Primary tab matches Gmail web, including when tabs are turned off in Gmail.

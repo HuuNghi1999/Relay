@@ -5,6 +5,7 @@ pub mod actions;
 pub mod attachments;
 pub mod cache;
 pub mod compose;
+pub mod contacts;
 mod css;
 pub mod drafts;
 pub mod filename;
@@ -45,6 +46,14 @@ const CACHED_SUMMARIES: usize = 2000;
 const COUNT_LIMIT: u32 = 100;
 /// How long Gmail's search is given to catch up with a change.
 const SEARCH_LAG: Duration = Duration::from_secs(120);
+/// Conversations read to learn whom the account writes with.
+const CONTACT_SENT: u32 = 50;
+const CONTACT_INBOX: u32 = 30;
+/// How long what they said is reused.
+const CONTACT_AGE: Duration = Duration::from_secs(600);
+
+/// When each account's conversations were read for suggestions, and what came.
+type Correspondence = HashMap<i64, (Instant, Arc<Vec<Thread>>)>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Scope {
@@ -289,6 +298,10 @@ pub struct MailService {
     /// list them as unread for a while, so tab counts leave them out.
     settled: Mutex<HashMap<ThreadKey, Instant>>,
     pacer: Pacer,
+    /// Conversations read for address suggestions, per account.
+    correspondence: Mutex<Correspondence>,
+    /// One account is read for suggestions at a time.
+    reading_contacts: tokio::sync::Mutex<()>,
     /// What happened to each message sent this run, so none goes twice.
     sends: Mutex<HashMap<String, SendState>>,
     drafts: Mutex<HashMap<String, Arc<tokio::sync::Mutex<drafts::Handle>>>>,
@@ -307,6 +320,8 @@ impl MailService {
             summaries: Mutex::default(),
             settled: Mutex::default(),
             pacer: Pacer::default(),
+            correspondence: Mutex::default(),
+            reading_contacts: tokio::sync::Mutex::default(),
             sends: Mutex::default(),
             drafts: Mutex::default(),
             recovery: None,
@@ -1093,9 +1108,87 @@ impl MailService {
         }
         self.lock_cache().retain(|((id, _), _)| *id != account_id);
         self.lock_summaries().retain(|(id, _), _| *id != account_id);
+        self.lock_correspondence().remove(&account_id);
         if let Some(local) = &self.local {
             local.forget_account(account_id);
         }
+    }
+
+    /// Addresses to offer while one is typed, taken from recent Sent and Inbox
+    /// conversations and from those opened in this run.
+    pub async fn contacts(&self, account_id: i64) -> Result<Vec<contacts::Contact>, AppError> {
+        let own = self
+            .targets(Scope::Account(account_id))
+            .await?
+            .0
+            .into_iter()
+            .next()
+            .ok_or(AppError::AuthRequired)?
+            .email;
+        let recent = self.correspondence(account_id).await?;
+        let opened: Vec<Thread> = self
+            .lock_cache()
+            .iter()
+            .filter(|((id, _), _)| *id == account_id)
+            .map(|(_, thread)| thread.clone())
+            .collect();
+        let messages = recent.iter().chain(&opened).flat_map(|t| &t.messages);
+        Ok(contacts::rank(messages, &own))
+    }
+
+    async fn correspondence(&self, account_id: i64) -> Result<Arc<Vec<Thread>>, AppError> {
+        let _turn = self.reading_contacts.lock().await;
+        if let Some((read_at, threads)) = self.lock_correspondence().get(&account_id)
+            && read_at.elapsed() < CONTACT_AGE
+        {
+            return Ok(Arc::clone(threads));
+        }
+        let mut ids: Vec<String> = Vec::new();
+        for (label, max_results) in [("SENT", CONTACT_SENT), ("INBOX", CONTACT_INBOX)] {
+            let query = ListQuery {
+                label_id: Some(label.into()),
+                max_results,
+                ..ListQuery::default()
+            };
+            self.pacer
+                .spend(account_id, cost::LIST_THREADS, Priority::Later)
+                .await;
+            let list = self
+                .with_token(account_id, |token| {
+                    let (gmail, query) = (self.gmail.clone(), query.clone());
+                    async move { gmail.list_threads(&token, &query).await }
+                })
+                .await?;
+            for reference in list.threads {
+                if !ids.contains(&reference.id) {
+                    ids.push(reference.id);
+                }
+            }
+        }
+        let mut threads = Vec::with_capacity(ids.len());
+        for id in ids {
+            self.pacer
+                .spend(account_id, cost::THREAD_ROW, Priority::Later)
+                .await;
+            let thread = self
+                .with_token(account_id, |token| {
+                    let (gmail, id) = (self.gmail.clone(), id.clone());
+                    async move { gmail.thread(&token, &id, ThreadFormat::Metadata).await }
+                })
+                .await;
+            // One that cannot be read only means fewer names to offer.
+            threads.extend(thread.ok());
+        }
+        let threads = Arc::new(threads);
+        self.lock_correspondence()
+            .insert(account_id, (Instant::now(), Arc::clone(&threads)));
+        Ok(threads)
+    }
+
+    fn lock_correspondence(&self) -> std::sync::MutexGuard<'_, Correspondence> {
+        self.correspondence
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     fn lock_summaries(

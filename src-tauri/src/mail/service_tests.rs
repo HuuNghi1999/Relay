@@ -1110,6 +1110,17 @@ async fn local_search_says_so_when_this_device_keeps_nothing() {
     assert!(matches!(error, AppError::InvalidInput(_)));
 }
 
+#[tokio::test]
+async fn suggestions_come_from_the_accounts_own_mail_and_are_reused() {
+    let f = fixture(false).await;
+    let found = f.mail.contacts(f.a).await.unwrap();
+    assert!(found.iter().any(|c| c.email == "alice@example.test"));
+    assert!(!found.iter().any(|c| c.email == "bob@example.test"));
+    let asked = gmail_calls(&f, "threads");
+    assert_eq!(f.mail.contacts(f.a).await.unwrap(), found);
+    assert_eq!(gmail_calls(&f, "threads"), asked);
+}
+
 #[derive(Default)]
 struct Recorder {
     notices: Mutex<Vec<super::sync::Notice>>,

@@ -10,6 +10,7 @@ import type { MailReplyRef } from "./generated/MailReplyRef";
 import type { SendResult } from "./generated/SendResult";
 import type { MailboxRef } from "./generated/MailboxRef";
 import type { MailCategoryCount } from "./generated/MailCategoryCount";
+import type { MailContact } from "./generated/MailContact";
 import type { MailCursor } from "./generated/MailCursor";
 import type { MailInfo } from "./generated/MailInfo";
 import type { MailMessage } from "./generated/MailMessage";
@@ -31,6 +32,7 @@ export type {
   SendResult,
   MailboxRef,
   MailCategoryCount,
+  MailContact,
   MailCursor,
   MailAttachment,
   MailFile,
@@ -140,3 +142,7 @@ export const mailAttachmentOpen = (
 ) => call<null>("mail_attachment_open", { accountId, threadId, messageId, index, filename });
 
 export const mailOpenLink = (url: string) => call<null>("mail_open_link", { url });
+
+/** People from the account's recent mail, best guesses first. */
+export const mailContacts = (accountId: number) =>
+  call<MailContact[]>("mail_contacts", { accountId });

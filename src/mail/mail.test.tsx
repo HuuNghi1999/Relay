@@ -12,6 +12,7 @@ vi.mock("../ipc/accounts", () => ({
   onAccountsChanged: vi.fn(() => Promise.resolve(() => undefined)),
 }));
 vi.mock("../ipc/mail", () => ({
+  mailContacts: vi.fn(() => Promise.resolve([])),
   mailThreadsList: vi.fn(),
   mailThreadGet: vi.fn(),
   mailThreadAct: vi.fn(() => Promise.resolve(null)),

@@ -16,6 +16,7 @@ vi.mock("../ipc/mail", () => ({
   mailDraftRecover: vi.fn(),
   mailDraftRelease: vi.fn(() => Promise.resolve(null)),
   mailFileAttach: vi.fn(),
+  mailContacts: vi.fn(() => Promise.resolve([])),
   mailFileRemove: vi.fn(),
 }));
 vi.mock("../ipc/settings", () => ({
@@ -79,7 +80,9 @@ async function start(undoSendSeconds = 0) {
 }
 
 const button = (name: string) => screen.getByRole("button", { name });
-const field = (name: string) => screen.getByRole("textbox", { name });
+// Recipient fields are comboboxes, the others plain text boxes.
+const field = (name: string) =>
+  screen.queryByRole("combobox", { name }) ?? screen.getByRole("textbox", { name });
 const type = (name: string, value: string) => fireEvent.change(field(name), { target: { value } });
 const click = (name: string) => act(async () => void fireEvent.click(button(name)));
 const sent = (n: number) => vi.mocked(mailIpc.mailSend).mock.calls[n]?.[1];
@@ -106,6 +109,7 @@ beforeEach(() => {
   });
   vi.mocked(mailIpc.mailSend).mockResolvedValue("sent");
   vi.mocked(mailIpc.mailDraftSave).mockResolvedValue("gmail");
+  vi.mocked(mailIpc.mailContacts).mockResolvedValue([]);
   vi.mocked(mailIpc.mailDraftDiscard).mockResolvedValue(null);
   vi.mocked(mailIpc.mailDraftRecover).mockResolvedValue(null);
 });

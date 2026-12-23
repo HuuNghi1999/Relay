@@ -187,7 +187,7 @@ impl GmailClient {
                 }
                 ThreadFormat::Metadata => {
                     q.append_pair("format", "metadata");
-                    for header in ["From", "To", "Subject", "Date"] {
+                    for header in ["From", "To", "Cc", "Bcc", "Subject", "Date"] {
                         q.append_pair("metadataHeaders", header);
                     }
                 }

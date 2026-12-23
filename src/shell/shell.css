@@ -29,13 +29,8 @@
   color: var(--rl-on-surface);
 }
 .rl-titlebar__logo {
-  display: grid;
-  place-items: center;
   width: 20px;
   height: 20px;
-  border-radius: var(--rl-radius-sm);
-  background: var(--rl-primary-container);
-  color: var(--rl-on-primary-container);
 }
 .rl-titlebar__divider {
   width: 1px;
@@ -759,6 +754,32 @@
   background: var(--rl-surface-container-lowest);
   color: var(--rl-on-surface);
   font: inherit;
+}
+.rl-recipient {
+  position: relative;
+}
+/* Over the fields below, lined up with the input. */
+.rl-recipient__list {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: calc(64px + var(--rl-gutter-xs));
+  z-index: 1;
+  margin: 2px 0 0;
+  padding: 4px 0;
+  list-style: none;
+  border: 1px solid var(--rl-outline-variant);
+  border-radius: var(--rl-radius);
+  background: var(--rl-surface-container-lowest);
+  color: var(--rl-on-surface);
+}
+.rl-recipient__option {
+  display: grid;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+.rl-recipient__option[aria-selected="true"] {
+  background: var(--rl-surface-container-high);
 }
 .rl-compose__copies {
   align-self: flex-end;
