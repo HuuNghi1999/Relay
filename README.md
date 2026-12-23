@@ -8,11 +8,19 @@ get the file ending in `-setup.exe`.
 [Home page](https://relay-desktop-blue.vercel.app/) ·
 [Privacy policy](https://relay-desktop-blue.vercel.app/privacy)
 
+![The inbox of two accounts together](docs/images/inbox.png)
+
+| Reading, dark theme                             | Writing, with recipient suggestions                        |
+| ----------------------------------------------- | ---------------------------------------------------------- |
+| ![An open conversation](docs/images/reader.png) | ![A new message with suggestions](docs/images/compose.png) |
+
+The pictures show invented mail.
+
 ## Features
 
 - Several Gmail accounts, one by one or together in All Inboxes.
 - Inbox tabs, labels, search (with Gmail's operators), conversations.
-- Write, reply and forward with attachments; drafts are saved to Gmail.
+- Write, reply and forward with attachments and recipient suggestions; drafts are saved to Gmail.
 - New mail notifications, an unread number on the tray icon, keeps running in the tray, and can
   open when Windows starts.
 - An encrypted local copy of the mail you have viewed, for searching on your PC.
