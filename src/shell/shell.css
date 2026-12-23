@@ -29,13 +29,8 @@
   color: var(--rl-on-surface);
 }
 .rl-titlebar__logo {
-  display: grid;
-  place-items: center;
   width: 20px;
   height: 20px;
-  border-radius: var(--rl-radius-sm);
-  background: var(--rl-primary-container);
-  color: var(--rl-on-primary-container);
 }
 .rl-titlebar__divider {
   width: 1px;

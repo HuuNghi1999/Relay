@@ -67,7 +67,7 @@ This file separates known requirements from unresolved implementation choices. T
 
 - Confirm final Figma file access and exact design tokens.
 - Confirm minimum supported window dimensions.
-- Confirm final app icon and branding assets.
+- **DECIDED (2026-12-23):** the app icon is two arrows circling an envelope, blue `#2563EB` and amber `#F59E0B` on white. Its source is `src/assets/relay-icon.svg`.
 - Confirm localization scope (English only initially or Vietnamese/English).
 - Confirm whether the notification center shown in the board is an in-app notification history or only a transient list.
 
@@ -82,7 +82,7 @@ This file separates known requirements from unresolved implementation choices. T
 
 - **DECIDED (M0):** ship Google's "Desktop app" OAuth client secret together with PKCE (S256) and `state` validation. Google documents this secret as non-confidential, so it does not violate the "no confidential secret in the binary" rule. Conditions: read it from a build-time environment variable (never commit it), never log it, request minimum scopes, validate `state`/PKCE in Rust, and document it as public-by-design. Revisit only if a no-secret client type proves viable for Tauri.
 - Does `tauri-plugin-notification` support toast action buttons and click-to-open on Windows 10/11 packaged builds, or is a native WinRT integration needed? (M0 packaged test pending.)
-- Final app icon and tray icon assets (currently the scaffold default).
+- **DECIDED:** the tray uses the same icon (section 9).
 
 ## 12. Decided for M2
 

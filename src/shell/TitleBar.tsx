@@ -1,9 +1,10 @@
-import { Copy, Mail, Minus, Square, X } from "lucide-react";
+import { Copy, Minus, Square, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { strings } from "../i18n/strings";
 import { windowControls } from "../ipc/windowControls";
 import { StatusPill } from "../ui/StatusPill";
 import type { PillTone } from "../ui/StatusPill";
+import appIcon from "../assets/relay-icon.svg";
 
 interface TitleBarProps {
   /** Active account label shown next to the brand. */
@@ -48,9 +49,7 @@ export function TitleBar({ accountLabel, syncLabel, syncTone = "neutral" }: Titl
     <header className="rl-titlebar" data-tauri-drag-region>
       <div className="rl-titlebar__left" data-tauri-drag-region>
         <div className="rl-titlebar__brand">
-          <span className="rl-titlebar__logo" aria-hidden="true">
-            <Mail size={13} />
-          </span>
+          <img className="rl-titlebar__logo" src={appIcon} alt="" />
           <span className="rl-title-md">{strings.app.name}</span>
         </div>
         <span className="rl-titlebar__divider" aria-hidden="true" />

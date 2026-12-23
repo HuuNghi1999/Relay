@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 512 512">
+  <!-- The source of the app icon. After a change: npx tauri icon src/assets/relay-icon.svg -->
+  <rect x="4" y="4" width="504" height="504" rx="108" fill="#fff" stroke="#dbe2ea" stroke-width="8"/>
+  <g fill="none" stroke-width="44" stroke-linecap="round">
+    <path d="M92 232C106 146 174 86 258 86c52 0 98 22 130 58" stroke="#2563eb"/>
+    <path d="M420 280C406 366 338 426 254 426c-52 0-98-22-130-58" stroke="#f59e0b"/>
+  </g>
+  <path d="M424 84v106H318z" fill="#2563eb"/>
+  <path d="M88 428V322h106z" fill="#f59e0b"/>
+  <rect x="164" y="194" width="184" height="128" rx="18" fill="#0f172a"/>
+  <path d="M174 208l82 62 82-62" fill="none" stroke="#fff" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
